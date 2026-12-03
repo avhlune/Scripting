@@ -1,0 +1,27 @@
+{
+  "color": "#1A13ED",
+  "iconImage": "",
+  "localizedNames": {
+    "en": "ziyong",
+    "zh": "ziyong"
+  },
+  "runInApp": true,
+  "entry": "index.tsx",
+  "intentInputTypes": [],
+  "author": {
+    "homepage": "https://github.com/yiyu12138/Scripting",
+    "name": "yiyu12138"
+  },
+  "name": "ziyong",
+  "icon": "rectangle.3.group.fill",
+  "version": "1.9.0",
+  "remoteResource": null,
+  "contributors": [],
+  "localizedDescriptions": {
+    "en": "Weather, calendar, Surge panel, Magpie usage, WorkBuddy credits, subscription traffic and IP check widgets.",
+    "zh": "自用小组件合集：天气 / 日历 / Surge 面板 / Magpie 今日用量 / WorkBuddy 积分 / 机场订阅流量 / IP 检测"
+  },
+  "remoteDefinitionId": null,
+  "description": "自用小组件合集：天气 / 日历 / Surge 面板 / Magpie 今日用量 / WorkBuddy 积分 / 机场订阅流量 / IP 检测",
+  "permissions": null
+}
