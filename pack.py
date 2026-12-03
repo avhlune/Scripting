@@ -32,6 +32,7 @@ def main():
                     p = os.path.join(root, f)
                     z.write(p, os.path.relpath(p, SRC))
         print("已生成 %s（%d 字节）" % (os.path.relpath(path, HERE), os.path.getsize(path)))
+    print("raw 地址：https://raw.githubusercontent.com/<owner>/Scripting/main/dist/ziyong-%s.zip" % ver)
 
 
 if __name__ == "__main__":
