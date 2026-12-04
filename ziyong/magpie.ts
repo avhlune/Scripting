@@ -13,7 +13,9 @@ export const MAGPIE_QUOTA_PATH_KEY = "dashboard_kit_magpie_quota_path"
 export const MAGPIE_CACHE_KEY = "dashboard_kit_magpie_cache_v1"
 const MAGPIE_FILE_CACHE_PATH =
   FileManager.appGroupDocumentsDirectory + "/dashboard_kit_magpie_cache.json"
-const USAGE_PATH = "/api/usage/requests?period=today&limit=1"
+// Magpie 容器跑在 UTC 时区，"today" 默认按 UTC 算（北京时间少 8 小时），
+// 显式带 tz 才能和后台「今天」对上。
+const USAGE_PATH = "/api/usage/requests?period=today&tz=Asia%2FShanghai&limit=1"
 
 export interface MagpieSettings {
   endpoint?: string
@@ -505,7 +507,7 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
     // 今日积分：Magpie 的用量明细里每条都有 credits，按 provider 汇总今天的
     let todayUsed = 0
     try {
-      const r2: any = await fetch(`${base}/api/usage/requests?period=today&limit=2000`, {
+      const r2: any = await fetch(`${base}/api/usage/requests?period=today&tz=Asia%2FShanghai&limit=2000`, {
         method: "GET",
         headers: { Accept: "application/json", Cookie: cookie },
         timeout: 20,
