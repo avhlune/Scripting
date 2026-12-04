@@ -504,10 +504,10 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
     }
     if (!count) return saveState("无账号数据", "Magpie 里没找到 WorkBuddy 账号")
 
-    // 今日积分：Magpie 的用量明细里每条都有 credits，按 provider 汇总今天的
+    // 今日积分：接口顶层就有 credits 汇总（各行明细有 500 条上限，靠 rows 累加会少算）
     let todayUsed = 0
     try {
-      const r2: any = await fetch(`${base}/api/usage/requests?period=today&tz=Asia%2FShanghai&limit=2000`, {
+      const r2: any = await fetch(`${base}/api/usage/requests?period=today&tz=Asia%2FShanghai&limit=1`, {
         method: "GET",
         headers: { Accept: "application/json", Cookie: cookie },
         timeout: 20,
@@ -515,11 +515,11 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       })
       if (r2.ok) {
         const j: any = await r2.json().catch(() => null)
-        const rows2 = Array.isArray(j?.rows) ? j.rows : []
-        for (const row of rows2) {
-          if (String(row?.provider || "").toLowerCase().includes("workbuddy")) {
-            todayUsed += Number(row?.credits || 0) || 0
-          }
+        todayUsed = Number(j?.credits) || 0
+        // 顶层没给就用 callerKeys 汇总兜底
+        if (!todayUsed) {
+          const ck = Array.isArray(j?.callerKeys) ? j.callerKeys : []
+          for (const k of ck) todayUsed += Number(k?.credits || 0) || 0
         }
       }
     } catch {}
