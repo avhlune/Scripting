@@ -67,7 +67,7 @@ export const DEFAULT_WORKBUDDY: MetricBalanceData = {
   iconImage: WORKBUDDY_ICON_IMAGE,
   wordmarkImage: loadIcon("assets/workbuddy.png", "assets/workbuddy-dark.png"),
   statusText: "就绪",
-  mainLabel: "积分剩余",
+  mainLabel: "积分剩余（开启）",
   mainValue: "0",
   progressPct: 0,
   subLabel1: "已签",

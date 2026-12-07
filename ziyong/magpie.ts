@@ -483,10 +483,32 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       String(p?.provider || "").toLowerCase().includes("workbuddy")
     )
 
-    let remain = 0
+    // 账号启用状态在 /api/providers 的 workbuddy.account.logins[].on 里，
+    // quotas 接口本身不带这个字段
+    const enabledMap = new Map<string, boolean>()
+    try {
+      const pvRes: any = await fetch(`${base}/api/providers`, {
+        method: "GET",
+        headers: { Accept: "application/json", Cookie: cookie },
+        timeout: 12,
+        allowInsecureRequest: base.startsWith("http://"),
+      })
+      if (pvRes.ok) {
+        const pvJson: any = await pvRes.json().catch(() => null)
+        const prov = (pvJson?.providers || []).find((x: any) => x?.id === "workbuddy")
+        const logins = prov?.account?.logins || []
+        for (const l of logins) {
+          if (l?.user) enabledMap.set(String(l.user), l.on !== false)
+        }
+      }
+    } catch {}
+
+    let remain = 0      // 只算已开启的账号
     let total = 0
     let used = 0
     let count = 0
+    let enabledCount = 0
+    let allRemain = 0   // 全部账号的剩余，给底栏「总积分」
     for (const a of accts) {
       const wins = Array.isArray(a?.windows) ? a.windows : []
       const w =
@@ -497,10 +519,16 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       if (!(limit > 0)) continue
       // amount 是已用量；个别窗口不给 amount 时用 used（百分比）折算。
       const amount = w.amount != null ? n(w.amount) : (limit * n(w.used)) / 100
+      const left = Math.max(0, limit - amount)
       count += 1
+      allRemain += left
+      // 没在 providers 里出现过的账号按「开启」处理，避免接口异常时整块归零
+      const isOn = enabledMap.get(String(a?.user || "")) !== false
+      if (!isOn) continue
+      enabledCount += 1
       total += limit
       used += amount
-      remain += Math.max(0, limit - amount)
+      remain += left
     }
     if (!count) return saveState("无账号数据", "Magpie 里没找到 WorkBuddy 账号")
 
@@ -538,7 +566,7 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
           : String(Math.round(todayUsed * 10) / 10),
       subLabel2: "已用",
       subValue2: fmtInt(used),
-      footerLeft: `Magpie 网关 · ${count} 个账号`,
+      footerLeft: `总积分 ${fmtInt(allRemain)} · ${enabledCount}/${count} 启用`,
       updatedAt: new Date().toISOString(),
     }
     saveWbQuotaData(data)

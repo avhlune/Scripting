@@ -223,7 +223,7 @@ export function MetricBalanceCard({ data }: { data: MetricBalanceData }) {
           </Text>
         ) : null}
         <Text
-          font={isWorkBuddy ? 30 : 27}
+          font={isWorkBuddy ? 26 : 27}
           fontWeight="bold"
           foregroundStyle={mainNumColor}
           monospacedDigit
