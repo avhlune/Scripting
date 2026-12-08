@@ -30,9 +30,18 @@ const RISK_KEYWORDS = {
     "Amazon", "AWS", "Google", "Microsoft", "Azure", "Oracle", "Tencent", "Alibaba",
     "Cloudflare", "DMIT", "Vultr", "DigitalOcean", "Linode", "OVH", "Hetzner", "Contabo",
     "Leaseweb", "RackNerd", "CloudCone", "BandwagonHost", "V.PS", "Misaka", "Akile",
-    "ByteVirt", "阿里云", "腾讯云", "华为云", "金山云", "UCloud"
+    "ByteVirt", "阿里云", "腾讯云", "华为云", "金山云", "UCloud",
+    // 通用机房/托管词：没有品牌名时靠这些兜底
+    "cloud", "hosting", "datacenter", "data center", "dedicated", "colocation",
+    "server", "vps", "baremetal", "m247", "psychz", "choopa", "cogent", "leaseweb",
   ],
-  homeBroadband: ["电信", "移动", "联通", "广电", "宽带", "Comcast", "Verizon", "ChinaNet", "家庭", "住宅"],
+  homeBroadband: [
+    "电信", "移动", "联通", "广电", "宽带", "家庭", "住宅",
+    "ChinaNet", "Comcast", "Verizon", "AT&T", "Spectrum", "Cox",
+    // 通用宽带词 + 香港主流家宽品牌（netvigator 是 HKT 的住宅宽带）
+    "broadband", "residential", "fiber", "ftth", "adsl", "dsl", "cable",
+    "netvigator", "hkt", "pccw",
+  ],
   highRiskCountries: ["俄罗斯", "印度", "乌克兰"],
   vpnKeywords: ["VPN", "Proxy", "Tunnel", "虚拟", "加速器", "节点"]
 };
@@ -236,6 +245,19 @@ export async function fetchChinaIP(): Promise<string | null> {
   return null;
 }
 
+/** ISP 简称：卡片上放全名太长，常见品牌直接归一化 */
+function shortIsp(info: IPInfo): string {
+  const raw = (info.isp || info.org || "").trim()
+  if (!raw) return "--"
+  if (/HKT|PCCW|Netvigator/i.test(raw)) return "HKT"
+  if (/China Telecom|中国电信/i.test(raw)) return "电信"
+  if (/China Unicom|中国联通/i.test(raw)) return "联通"
+  if (/China Mobile|中国移动/i.test(raw)) return "移动"
+  if (/China Broadcasting|中国广电|广电网络/i.test(raw)) return "广电"
+  const t = raw.split(/[(（,，]/)[0].trim()
+  return t.length > 14 ? t.slice(0, 14) + "…" : t
+}
+
 export function calculateRiskValue(ipInfo: IPInfo, chinaIP: string | null = null) {
   let riskValue = 0;
 
@@ -258,10 +280,14 @@ export function calculateRiskValue(ipInfo: IPInfo, chinaIP: string | null = null
     vpnColorKey = vpnStatus.isVPN ? "safe" : "warning";
   }
 
+  // 「原生」这个词必须看 IP 注册地和使用地是否一致，免费接口给不了，
+  // 原来用 riskValue<50 硬判是错的，改成按 ISP 特征给线路类型。
+  const lineType = ispAnalysis.isDataCenter ? "机房" : ispAnalysis.isHomeBroadband ? "家宽" : "未知"
+
   return {
     riskValue: Math.round(riskValue),
-    isHomeBroadband: ispAnalysis.isHomeBroadband ? "家宽" : "非家宽",
-    isNative: riskValue < 50 ? "原生" : "非原生",
+    isHomeBroadband: shortIsp(ipInfo),
+    isNative: lineType,
     vpnStatus: vpnStatusText,
     vpnColorKey,
     vpnConfidence: vpnStatus.confidence,
