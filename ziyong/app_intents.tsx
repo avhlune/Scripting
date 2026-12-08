@@ -25,13 +25,25 @@ const REFRESHERS: Record<string, { has?: () => boolean; run: () => Promise<any> 
 export const RefreshWidgetIntent = AppIntentManager.register({
   name: "RefreshDashboardKitWidget",
   protocol: AppIntentProtocol.AppIntent,
-  perform: async (_serviceId?: string) => {
+  perform: async (serviceId?: string) => {
     try {
-      await Promise.all(
-        Object.values(REFRESHERS).map((item) =>
-          (!item.has || item.has()) ? item.run().catch(() => null) : Promise.resolve(null)
+      const id = (serviceId || "").trim().toLowerCase()
+      if (id && REFRESHERS[id]) {
+        // 卡片上的刷新按钮：只刷这一张
+        const item = REFRESHERS[id]
+        if (!item.has || item.has()) await item.run().catch(() => null)
+      } else {
+        // 全局刷新：只刷 Magpie 和 WorkBuddy，IP / 订阅走各自卡片的刷新按钮
+        const auto = ["magpie", "workbuddy"]
+        await Promise.all(
+          auto.map((k) => {
+            const item = REFRESHERS[k]
+            return item && (!item.has || item.has())
+              ? item.run().catch(() => null)
+              : Promise.resolve(null)
+          })
         )
-      )
+      }
     } finally {
       Widget.reloadAll()
     }
