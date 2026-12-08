@@ -445,6 +445,11 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
   const settings = getMagpieSettings()
   const base = normalizeBase(settings.endpoint || "")
   const apiKey = (settings.apiKey || "").trim()
+  const prev = getMagpieWorkBuddyData()
+  const keepPrev = (status: string) =>
+    prev.ok && prev.mainValue && prev.mainValue !== "--"
+      ? { ...prev, statusText: status, updatedAt: new Date().toISOString() }
+      : null
 
   // 把状态写进缓存，小组件上就能直接看到卡在哪一步。
   const saveState = (statusText: string, footerLeft: string) => {
@@ -530,7 +535,12 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       used += amount
       remain += left
     }
-    if (!count) return saveState("无账号数据", "Magpie 里没找到 WorkBuddy 账号")
+    if (!count) {
+      // 这次没读到账号，别把卡片清空，保留上次成功的数字
+      const kept = keepPrev("刷新失败")
+      if (kept) return kept
+      return saveState("无账号数据", "Magpie 里没找到 WorkBuddy 账号")
+    }
 
     // 今日积分：接口顶层就有 credits 汇总（各行明细有 500 条上限，靠 rows 累加会少算）
     let todayUsed = 0
@@ -573,6 +583,8 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
     return data
   } catch (e) {
     console.log("Magpie WorkBuddy 刷新失败:", e)
+    const kept = keepPrev("连接失败")
+    if (kept) return kept
     return saveState("连接失败", "检查网络或 Magpie 地址")
   }
   return getMagpieWorkBuddyData()
