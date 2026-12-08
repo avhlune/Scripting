@@ -441,6 +441,47 @@ export function getMagpieWorkBuddyData(): MetricBalanceData {
  * 每个账号优先取 Total credits（基础额度 + 额外积分），没有就退回 Extra credits。
  * 剩余 = limit - amount，整体百分比按「剩余合计 / 额度合计」加权。
  */
+const WB_LOGINS_CACHE_KEY = "dashboard_kit_wb_logins_cache"
+const WB_LOGINS_TTL = 5 * 60 * 1000
+
+/** 读 WorkBuddy 各账号的开启状态，带缓存。返回 user -> on */
+async function loadEnabledMap(base: string, cookie: string): Promise<Map<string, boolean>> {
+  let cached: any = null
+  try {
+    cached = Storage.get<any>(WB_LOGINS_CACHE_KEY, { shared: true }) || Storage.get<any>(WB_LOGINS_CACHE_KEY)
+  } catch {}
+  if (cached && cached.map && Date.now() - (cached.at || 0) < WB_LOGINS_TTL) {
+    return new Map(Object.entries(cached.map as Record<string, boolean>))
+  }
+  try {
+    const res: any = await fetch(`${base}/api/providers`, {
+      method: "GET",
+      headers: { Accept: "application/json", Cookie: cookie },
+      timeout: 6,
+      allowInsecureRequest: base.startsWith("http://"),
+    })
+    if (res.ok) {
+      const j: any = await res.json().catch(() => null)
+      const prov = (j?.providers || []).find((x: any) => x?.id === "workbuddy")
+      const logins = prov?.account?.logins || []
+      const map: Record<string, boolean> = {}
+      for (const l of logins) {
+        if (l?.user) map[String(l.user)] = l.on !== false
+      }
+      if (Object.keys(map).length > 0) {
+        try {
+          Storage.set(WB_LOGINS_CACHE_KEY, { at: Date.now(), map }, { shared: true })
+          Storage.set(WB_LOGINS_CACHE_KEY, { at: Date.now(), map })
+        } catch {}
+        return new Map(Object.entries(map))
+      }
+    }
+  } catch {}
+  // 网络失败：用过期缓存兜底，总比当成全开启乱算强
+  if (cached && cached.map) return new Map(Object.entries(cached.map as Record<string, boolean>))
+  return new Map()
+}
+
 export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | null> {
   const settings = getMagpieSettings()
   const base = normalizeBase(settings.endpoint || "")
@@ -488,25 +529,10 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       String(p?.provider || "").toLowerCase().includes("workbuddy")
     )
 
-    // 账号启用状态在 /api/providers 的 workbuddy.account.logins[].on 里，
-    // quotas 接口本身不带这个字段
-    const enabledMap = new Map<string, boolean>()
-    try {
-      const pvRes: any = await fetch(`${base}/api/providers`, {
-        method: "GET",
-        headers: { Accept: "application/json", Cookie: cookie },
-        timeout: 12,
-        allowInsecureRequest: base.startsWith("http://"),
-      })
-      if (pvRes.ok) {
-        const pvJson: any = await pvRes.json().catch(() => null)
-        const prov = (pvJson?.providers || []).find((x: any) => x?.id === "workbuddy")
-        const logins = prov?.account?.logins || []
-        for (const l of logins) {
-          if (l?.user) enabledMap.set(String(l.user), l.on !== false)
-        }
-      }
-    } catch {}
+    // 账号启用状态只在 /api/providers 里（quotas 不带）。
+    // 那个接口有 90KB 左右，小组件环境容易超时，所以缓存 5 分钟、超时给 6 秒；
+    // 拉不到就用上一次的缓存，实在没有就当全部开启。
+    const enabledMap = await loadEnabledMap(base, cookie)
 
     let remain = 0      // 只算已开启的账号
     let total = 0
