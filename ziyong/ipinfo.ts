@@ -22,6 +22,10 @@ export interface IPInfo {
   org: string;
   as: string;
   status: string;
+  /** IPPure 给的住宅/机房、广播/原生、纯净度分 */
+  isResidential?: boolean;
+  isBroadcast?: boolean;
+  fraudScore?: number;
 }
 
 const RISK_KEYWORDS = {
@@ -202,7 +206,42 @@ async function fetchWithTimeout(url: string, opts: any, ms: number): Promise<any
   ])
 }
 
+const IPPURE_URL = "https://my.ippure.com/v1/info"
+
+/** IPPure：直接给住宅/机房、广播/原生和纯净度分，比关键词猜准得多 */
+async function fetchIppure(): Promise<IPInfo | null> {
+  try {
+    const r: any = await fetchWithTimeout(
+      IPPURE_URL,
+      { headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" } },
+      8000,
+    )
+    if (!r.ok) return null
+    const j: any = await r.json().catch(() => null)
+    if (!j || !j.ip) return null
+    return {
+      query: String(j.ip),
+      country: String(j.country || ""),
+      countryCode: String(j.countryCode || ""),
+      regionName: "",
+      city: String(j.city || ""),
+      isp: String(j.asOrganization || ""),
+      org: String(j.asOrganization || ""),
+      as: j.asn ? `AS${j.asn}` : "",
+      status: "success",
+      isResidential: typeof j.isResidential === "boolean" ? j.isResidential : undefined,
+      isBroadcast: typeof j.isBroadcast === "boolean" ? j.isBroadcast : undefined,
+      fraudScore: typeof j.fraudScore === "number" ? j.fraudScore : undefined,
+    }
+  } catch {
+    return null
+  }
+}
+
 export async function fetchIPInfo(): Promise<IPInfo | null> {
+  // 先用 IPPure；拿不到再退回 ip-api
+  const pure = await fetchIppure()
+  if (pure) return pure
   try {
     const response: any = await fetchWithTimeout(API_URL, { allowInsecureRequest: true }, 8000);
     return await response.json();
@@ -245,6 +284,22 @@ export async function fetchChinaIP(): Promise<string | null> {
   return null;
 }
 
+const COUNTRY_ZH: Record<string, string> = {
+  HK: "香港", TW: "台湾", MO: "澳门", SG: "新加坡", JP: "日本", KR: "韩国",
+  US: "美国", GB: "英国", DE: "德国", NL: "荷兰", FR: "法国", RU: "俄罗斯",
+  CA: "加拿大", AU: "澳洲", IN: "印度", TH: "泰国", MY: "马来西亚", VN: "越南",
+  PH: "菲律宾", ID: "印尼", TR: "土耳其", BR: "巴西", AE: "阿联酋",
+}
+
+/** 国家名简称：IPPure 会返回 "Hong Kong SAR China" 这种全称，卡片放不下 */
+export function shortCountry(info: IPInfo): string {
+  const code = (info.countryCode || "").toUpperCase()
+  if (COUNTRY_ZH[code]) return COUNTRY_ZH[code]
+  const c = (info.country || "").trim()
+  if (!c) return code || "--"
+  return c.length > 12 ? c.slice(0, 12) : c
+}
+
 /** ISP 简称：卡片上放全名太长，常见品牌直接归一化 */
 function shortIsp(info: IPInfo): string {
   const raw = (info.isp || info.org || "").trim()
@@ -280,13 +335,24 @@ export function calculateRiskValue(ipInfo: IPInfo, chinaIP: string | null = null
     vpnColorKey = vpnStatus.isVPN ? "safe" : "warning";
   }
 
-  // 「原生」这个词必须看 IP 注册地和使用地是否一致，免费接口给不了，
-  // 原来用 riskValue<50 硬判是错的，改成按 ISP 特征给线路类型。
-  const lineType = ispAnalysis.isDataCenter ? "机房" : ispAnalysis.isHomeBroadband ? "家宽" : "未知"
+  // IPPure 有权威字段时直接用：isResidential 判机房/家宽，isBroadcast 判广播/原生
+  let lineType = ""
+  let origin = ""
+  if (typeof ipInfo.isResidential === "boolean") {
+    lineType = ipInfo.isResidential ? "家宽" : "机房"
+  }
+  if (typeof ipInfo.isBroadcast === "boolean") {
+    origin = ipInfo.isBroadcast ? "广播" : "原生"
+  }
+  if (!lineType) {
+    lineType = ispAnalysis.isDataCenter ? "机房" : ispAnalysis.isHomeBroadband ? "家宽" : "未知"
+  }
+  if (!origin) origin = shortIsp(ipInfo)
+  const finalRisk = typeof ipInfo.fraudScore === "number" ? ipInfo.fraudScore : Math.round(riskValue)
 
   return {
-    riskValue: Math.round(riskValue),
-    isHomeBroadband: shortIsp(ipInfo),
+    riskValue: Math.round(finalRisk),
+    isHomeBroadband: origin,
     isNative: lineType,
     vpnStatus: vpnStatusText,
     vpnColorKey,
