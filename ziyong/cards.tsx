@@ -407,12 +407,12 @@ export function IpCard({ data }: { data: IpCardData }) {
 
       {/* 出口 IP */}
       <Text
-        font={26}
+        font={20}
         fontWeight="bold"
         monospacedDigit
         foregroundStyle={THEME.text}
         lineLimit={1}
-        minScaleFactor={0.6}
+        minScaleFactor={0.45}
       >
         {data.ip}
       </Text>
@@ -423,11 +423,11 @@ export function IpCard({ data }: { data: IpCardData }) {
       <HStack spacing={5} alignment="center">
         <Text font={13}>{flag || "📍"}</Text>
         <Text
-          font={12}
+          font={11}
           fontWeight="semibold"
           foregroundStyle={THEME.text}
           lineLimit={1}
-          minScaleFactor={0.75}
+          minScaleFactor={0.6}
         >
           {place || "--"}
         </Text>
