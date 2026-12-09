@@ -377,8 +377,19 @@ export function MetricBalanceCard({ data }: { data: MetricBalanceData }) {
 // ═════════════════════════════════════════════════════════════════
 export function IpCard({ data }: { data: IpCardData }) {
   const vpnColor = data.vpnOn ? THEME.green : THEME.dim
+  // 风险档次：低绿 / 中黄 / 高红
   const riskColor =
-    data.riskValue > 60 ? THEME.red : data.riskValue > 20 ? THEME.orange : THEME.green
+    data.riskValue > 60 ? THEME.red : data.riskValue >= 20 ? THEME.yellow : THEME.green
+  // 线路类型：家宽绿 / 机房橙 / 未知灰
+  const lineColor =
+    data.isNative === "家宽" ? THEME.green : data.isNative === "机房" ? THEME.orange : THEME.dim
+  // 原生/广播：原生绿 / 广播黄
+  const originColor =
+    data.isHomeBroadband === "原生"
+      ? THEME.green
+      : data.isHomeBroadband === "广播"
+        ? THEME.yellow
+        : THEME.dim
   const flag = flagEmoji(data.countryCode)
   const place = [data.country, data.city].filter(Boolean).join(" · ")
 
@@ -446,7 +457,7 @@ export function IpCard({ data }: { data: IpCardData }) {
         <Text
           font={10}
           fontWeight="bold"
-          foregroundStyle={data.isNative === "原生" ? THEME.green : THEME.orange}
+          foregroundStyle={lineColor}
           lineLimit={1}
         >
           {data.isNative}
@@ -455,7 +466,7 @@ export function IpCard({ data }: { data: IpCardData }) {
         <Text
           font={10}
           fontWeight="bold"
-          foregroundStyle={data.isHomeBroadband === "家宽" ? THEME.green : THEME.dim}
+          foregroundStyle={originColor}
           lineLimit={1}
           minScaleFactor={0.8}
         >
