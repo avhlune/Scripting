@@ -106,6 +106,16 @@ async function main() {
   let freshWeather: any = null
   let freshSurge: any = null
   let freshSub: any = null
+  let freshIp: any = null
+  // 小组执行有 30 秒硬时限，超时就不会有 view（"timed out waiting for a view"）。
+  // 这里给刷新整体套一个 deadline：到点直接用缓存渲染，保证一定有 view。
+  const DEADLINE_MS = 16000
+  const withDeadline = <T,>(job: Promise<T>): Promise<T | null> =>
+    Promise.race([
+      job,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), DEADLINE_MS)),
+    ])
+
   try {
     let p = normalizeParam(Widget.parameter)
     if (!p) {
@@ -113,24 +123,26 @@ async function main() {
       p = Widget.family === "systemMedium" || Widget.family === "systemLarge" ? "surge" : "workbuddy"
     }
     if (p === "weather") {
-      freshWeather = await refreshWeatherData().catch(() => null)
+      freshWeather = await withDeadline(refreshWeatherData().catch(() => null))
     } else if (p === "surge") {
-      freshSurge = await refreshSurgeData().catch(() => null)
+      freshSurge = await withDeadline(refreshSurgeData().catch(() => null))
     } else if (p === "sub") {
-      freshSub = await refreshSubData().catch(() => null)
+      freshSub = await withDeadline(refreshSubData().catch(() => null))
     } else if (p === "ip") {
-      await refreshIpData().catch(() => null)
+      freshIp = await withDeadline(refreshIpData().catch(() => null))
     } else if (p === "workbuddy") {
-      freshData = await refreshMagpieWorkBuddyData().catch(() => null)
+      freshData = await withDeadline(refreshMagpieWorkBuddyData().catch(() => null))
     } else if (p === "magpie") {
-      await refreshMagpieData().catch(() => null)
+      await withDeadline(refreshMagpieData().catch(() => null))
     }
   } catch {}
 
   // 关键：刷新成功后直接用返回值渲染。缓存写入在某些沙盒里会失败，
   // 但小组件自己刚拿到的数据不需要经过缓存。
   const view =
-    freshData && freshData.mainValue && freshData.mainValue !== "--"
+    freshIp && freshIp.ok
+      ? <IpCard data={freshIp} />
+      : freshData && freshData.mainValue && freshData.mainValue !== "--"
       ? <MetricBalanceCard data={freshData} />
       : freshWeather && freshWeather.ok
         ? <WeatherCard data={freshWeather} />

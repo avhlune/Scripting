@@ -55,6 +55,30 @@ async function entranceFromSurge(): Promise<string> {
   return ""
 }
 
+const ENTRANCE_CACHE_KEY = "dashboard_kit" + "_ip_entrance_cache"
+const ENTRANCE_TTL = 30 * 60 * 1000
+
+/** 入口 IP 对应的国家缓存：入口不会频繁变，省掉一次 ip-api 查询 */
+function readEntranceCache(ip: string): string | null {
+  try {
+    const c: any =
+      Storage.get<any>(ENTRANCE_CACHE_KEY, { shared: true }) || Storage.get<any>(ENTRANCE_CACHE_KEY)
+    if (c && c[ip] && Date.now() - (c.at || 0) < ENTRANCE_TTL) return String(c[ip] || "")
+  } catch {}
+  return null
+}
+
+function writeEntranceCache(ip: string, country: string): void {
+  try {
+    const c: any =
+      Storage.get<any>(ENTRANCE_CACHE_KEY, { shared: true }) || Storage.get<any>(ENTRANCE_CACHE_KEY) || {}
+    c[ip] = country || ""
+    c.at = Date.now()
+    Storage.set(ENTRANCE_CACHE_KEY, c, { shared: true })
+    Storage.set(ENTRANCE_CACHE_KEY, c)
+  } catch {}
+}
+
 /** 查一个 IP 的国家（中文简称） */
 async function countryOf(ip: string): Promise<string> {
   try {
@@ -74,9 +98,11 @@ async function countryOf(ip: string): Promise<string> {
 /** 拉取出口 IP + 国内探针，算出 VPN 状态与风险值。 */
 export async function refreshIpData(): Promise<IpCardData> {
   try {
-    const [info, chinaIP] = await Promise.all([
+    // 出口、国内探针、Surge 入口三件事并行；串行最坏 8+2.5+5=15 秒，容易顶满时限
+    const [info, chinaIP, surgeEntrance] = await Promise.all([
       fetchIPInfo(),
       fetchChinaIP().catch(() => null),
+      entranceFromSurge().catch(() => null),
     ])
     if (!info) {
       const fail: IpCardData = {
@@ -89,15 +115,19 @@ export async function refreshIpData(): Promise<IpCardData> {
       return fail
     }
 
-    // 入口国家：优先用 Surge 请求日志里的代理入口，拿不到再退回国内探针
-    let entranceCountry = ""
+    // 入口国家：Surge 日志优先，退回国内探针；结果按入口 IP 缓存半小时
     const landingCountry = shortCountry(info)
-    const surgeEntrance = await entranceFromSurge()
-    if (surgeEntrance && surgeEntrance !== info.query) {
-      entranceCountry = await countryOf(surgeEntrance)
-    }
-    if (!entranceCountry && chinaIP && chinaIP !== info.query) {
-      entranceCountry = await countryOf(chinaIP)
+    const entranceIp =
+      surgeEntrance && surgeEntrance !== info.query
+        ? surgeEntrance
+        : chinaIP && chinaIP !== info.query
+          ? chinaIP
+          : ""
+    let entranceCountry = ""
+    if (entranceIp) {
+      const cached = readEntranceCache(entranceIp)
+      entranceCountry = cached !== null ? cached : await countryOf(entranceIp)
+      writeEntranceCache(entranceIp, entranceCountry)
     }
 
     let verdict = calculateRiskValue(info, chinaIP)

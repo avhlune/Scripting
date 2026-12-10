@@ -167,7 +167,7 @@ async function establishSession(base: string, apiKey: string): Promise<MagpieSes
   try {
     const r = await fetch(withKeyParam(`${base}/`, apiKey), {
       method: "GET",
-      timeout: 6,
+      timeout: 3,
       allowInsecureRequest: base.startsWith("http://"),
       handleRedirect: async () => null,
     })
@@ -524,7 +524,7 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
     const res = await fetch(`${base}${QUOTAS_PATH}`, {
       method: "GET",
       headers: { Accept: "application/json", Cookie: cookie },
-      timeout: 10,
+      timeout: 8,
       allowInsecureRequest: base.startsWith("http://"),
     })
     if (!res.ok) {
