@@ -1,0 +1,21 @@
+{
+  "name": "天气日程小组件",
+  "localizedNames": {
+    "zh": "天气日程小组件",
+    "en": "Weather & Calendar Widget"
+  },
+  "icon": "cloud.sun.fill",
+  "color": "#3691BE",
+  "version": "1.0.1",
+  "runInApp": true,
+  "permissions": [
+    "location",
+    "calendar",
+    "photos"
+  ],
+  "description": "Migrated from Scriptable: displays location, lunar calendar, AQI, current weather, hourly/3-day forecast, upcoming calendar events or Hitokoto quote, and weather alerts.",
+  "localizedDescriptions": {
+    "zh": "由 Scriptable 迁移而来：展示定位、农历日期、空气质量、实时天气、逐小时与未来三天预报、近期日历日程或一言，以及天气预警/降水提醒。",
+    "en": "Migrated from Scriptable: displays location, lunar calendar, AQI, current weather, hourly/3-day forecast, upcoming calendar events or Hitokoto quote, and weather alerts."
+  }
+}
