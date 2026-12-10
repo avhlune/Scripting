@@ -300,6 +300,49 @@ export function shortCountry(info: IPInfo): string {
   return c.length > 12 ? c.slice(0, 12) : c
 }
 
+/** 香港常见地区的中文名：IPPure 只给英文，卡片上直接显示英文地名很割裂 */
+const HK_PLACES: Record<string, string> = {
+  "kwai chung": "葵涌",
+  "tseung kwan o": "将军澳",
+  "jordan": "佐敦",
+  "central": "中环",
+  "tsim sha tsui": "尖沙咀",
+  "mong kok": "旺角",
+  "causeway bay": "铜锣湾",
+  "wan chai": "湾仔",
+  "sha tin": "沙田",
+  "kowloon": "九龙",
+  "hong kong": "香港",
+  "aberdeen": "香港仔",
+  "yau ma tei": "油麻地",
+  "sham shui po": "深水埗",
+  "kwun tong": "观塘",
+  "tai po": "大埔",
+  "tsuen wan": "荃湾",
+  "tuen mun": "屯门",
+  "yuen long": "元朗",
+  "fanling": "粉岭",
+  "sheung shui": "上水",
+  "sai kung": "西贡",
+  "wong tai sin": "黄大仙",
+  "kwa wan": "土瓜湾",
+  "north point": "北角",
+  "quarry bay": "鲗鱼涌",
+  "chai wan": "柴湾",
+}
+
+/** 城市名中文化：只处理香港，其它地区保持原样 */
+export function shortCity(info: IPInfo): string {
+  const raw = (info.city || "").trim()
+  if (!raw) return ""
+  const code = (info.countryCode || "").toUpperCase()
+  if (code === "HK") {
+    const zh = HK_PLACES[raw.toLowerCase()]
+    if (zh) return zh
+  }
+  return raw
+}
+
 /** ISP 简称：卡片上放全名太长，常见品牌直接归一化 */
 function shortIsp(info: IPInfo): string {
   const raw = (info.isp || info.org || "").trim()
