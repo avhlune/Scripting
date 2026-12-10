@@ -59,28 +59,33 @@ const ENTRANCE_CACHE_KEY = "dashboard_kit" + "_ip_entrance_cache"
 const ENTRANCE_TTL = 30 * 60 * 1000
 
 /** 入口 IP 对应的国家缓存：入口不会频繁变，省掉一次 ip-api 查询 */
-function readEntranceCache(ip: string): string | null {
+function readEntranceCache(ip: string): { c: string; k: string } | null {
   try {
-    const c: any =
+    const box: any =
       Storage.get<any>(ENTRANCE_CACHE_KEY, { shared: true }) || Storage.get<any>(ENTRANCE_CACHE_KEY)
-    if (c && c[ip] && Date.now() - (c.at || 0) < ENTRANCE_TTL) return String(c[ip] || "")
+    const e = box && box[ip]
+    if (e && Date.now() - (box.at || 0) < ENTRANCE_TTL) {
+      // 兼容旧格式（纯字符串）
+      if (typeof e === "string") return { c: e, k: "" }
+      return { c: String(e.c || ""), k: String(e.k || "") }
+    }
   } catch {}
   return null
 }
 
-function writeEntranceCache(ip: string, country: string): void {
+function writeEntranceCache(ip: string, country: string, code: string): void {
   try {
-    const c: any =
+    const box: any =
       Storage.get<any>(ENTRANCE_CACHE_KEY, { shared: true }) || Storage.get<any>(ENTRANCE_CACHE_KEY) || {}
-    c[ip] = country || ""
-    c.at = Date.now()
-    Storage.set(ENTRANCE_CACHE_KEY, c, { shared: true })
-    Storage.set(ENTRANCE_CACHE_KEY, c)
+    box[ip] = { c: country || "", k: code || "" }
+    box.at = Date.now()
+    Storage.set(ENTRANCE_CACHE_KEY, box, { shared: true })
+    Storage.set(ENTRANCE_CACHE_KEY, box)
   } catch {}
 }
 
 /** 查一个 IP 的国家（中文简称） */
-async function countryOf(ip: string): Promise<string> {
+async function countryOf(ip: string): Promise<{ c: string; k: string }> {
   try {
     const r: any = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?lang=zh-CN`, {
       timeout: 4,
@@ -89,10 +94,11 @@ async function countryOf(ip: string): Promise<string> {
     if (r.ok) {
       const j: any = await r.json().catch(() => null)
       const c = String(j?.country || "")
-      if (c) return c.includes("中国") ? "中国" : c
+      const k = String(j?.countryCode || "")
+      if (c) return { c: c.includes("中国") ? "中国" : c, k }
     }
   } catch {}
-  return ""
+  return { c: "", k: "" }
 }
 
 /** 拉取出口 IP + 国内探针，算出 VPN 状态与风险值。 */
@@ -123,10 +129,18 @@ export async function refreshIpData(): Promise<IpCardData> {
           ? chinaIP
           : ""
     let entranceCountry = ""
+    let entranceCode = ""
     if (entranceIp) {
       const cached = readEntranceCache(entranceIp)
-      entranceCountry = cached !== null ? cached : await countryOf(entranceIp)
-      writeEntranceCache(entranceIp, entranceCountry)
+      if (cached) {
+        entranceCountry = cached.c
+        entranceCode = cached.k
+      } else {
+        const got = await countryOf(entranceIp)
+        entranceCountry = got.c
+        entranceCode = got.k
+        writeEntranceCache(entranceIp, got.c, got.k)
+      }
     }
 
     let verdict = calculateRiskValue(info, chinaIP)
@@ -161,6 +175,7 @@ export async function refreshIpData(): Promise<IpCardData> {
       isHomeBroadband,
       riskValue,
       entranceCountry,
+      entranceCode,
       updatedAt: new Date().toISOString(),
     }
     saveIpData(data)

@@ -375,13 +375,10 @@ export function MetricBalanceCard({ data }: { data: MetricBalanceData }) {
 // ═════════════════════════════════════════════════════════════════
 export function IpCard({ data }: { data: IpCardData }) {
   const vpnColor = data.vpnOn ? THEME.green : THEME.dim
-  // 风险档次：低绿 / 中黄 / 高红
   const riskColor =
     data.riskValue > 60 ? THEME.red : data.riskValue >= 20 ? THEME.yellow : THEME.green
-  // 线路类型：家宽绿 / 机房橙 / 未知灰
   const lineColor =
     data.isNative === "家宽" ? THEME.green : data.isNative === "机房" ? THEME.orange : THEME.dim
-  // 原生/广播：原生绿 / 广播黄
   const originColor =
     data.isHomeBroadband === "原生"
       ? THEME.green
@@ -390,6 +387,7 @@ export function IpCard({ data }: { data: IpCardData }) {
         : THEME.dim
   const flag = flagEmoji(data.countryCode)
   const place = [data.country, data.city].filter(Boolean).join(" · ")
+  const entranceFlag = flagEmoji(data.entranceCode)
 
   return (
     <VStack
@@ -398,13 +396,9 @@ export function IpCard({ data }: { data: IpCardData }) {
       padding={{ top: 12, bottom: 11, leading: 14, trailing: 14 }}
       widgetBackground={THEME.bg}
     >
-      {/* 顶栏：状态 + 刷新 */}
+      {/* 顶栏 */}
       <HStack spacing={6} alignment="center" frame={{ height: 16 }}>
-        <Image
-          systemName="globe"
-          font={{ name: "system", size: 12 }}
-          foregroundStyle={vpnColor}
-        />
+        <Image systemName="globe" font={{ name: "system", size: 12 }} foregroundStyle={vpnColor} />
         <Text font={12} fontWeight="bold" foregroundStyle={vpnColor} lineLimit={1}>
           {data.vpnStatus === "已连接" ? "VPN 已连接" : data.vpnStatus === "未连接" ? "VPN 未连接" : data.vpnStatus}
         </Text>
@@ -412,7 +406,7 @@ export function IpCard({ data }: { data: IpCardData }) {
         <RefreshButton serviceId="ip" />
       </HStack>
 
-      <Spacer minLength={6} />
+      <Spacer minLength={5} />
 
       {/* 出口 IP */}
       <Text
@@ -431,54 +425,47 @@ export function IpCard({ data }: { data: IpCardData }) {
       {/* 归属地 */}
       <HStack spacing={4} alignment="center">
         <Text font={12}>{flag || "📍"}</Text>
-        <Text
-          font={11}
-          fontWeight="semibold"
-          foregroundStyle={THEME.text}
-          lineLimit={1}
-          minScaleFactor={0.6}
-        >
+        <Text font={11} fontWeight="semibold" foregroundStyle={THEME.text} lineLimit={1} minScaleFactor={0.6}>
           {place || "--"}
         </Text>
       </HStack>
 
-      <Spacer minLength={3} />
+      {/* 入口（有才显示，格式同上一行） */}
+      {data.entranceCountry ? (
+        <>
+          <Spacer minLength={2} />
+          <HStack spacing={4} alignment="center">
+            <Text font={12}>{entranceFlag || "🚩"}</Text>
+            <Text
+              font={10.5}
+              fontWeight="semibold"
+              foregroundStyle={THEME.blue}
+              lineLimit={1}
+              minScaleFactor={0.65}
+            >
+              {data.entranceCountry}
+            </Text>
+            <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1}>入口</Text>
+          </HStack>
+        </>
+      ) : null}
+
+      <Spacer minLength={2} />
 
       {/* 运营商 */}
       <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
         {data.isp || "--"}
       </Text>
 
-      <Spacer minLength={6} />
+      <Spacer minLength={5} />
 
-      {/* 底栏：入口 + 线路类型 + 原生/广播 + 风险 */}
+      {/* 底栏：线路类型 + 原生/广播 + 风险 */}
       <HStack spacing={3} alignment="center" frame={{ maxWidth: "infinity" }}>
-        {data.entranceCountry ? (
-          <>
-            <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1}>入口</Text>
-            <Text
-              font={10}
-              fontWeight="semibold"
-              foregroundStyle={THEME.blue}
-              lineLimit={1}
-              minScaleFactor={0.7}
-            >
-              {data.entranceCountry}
-            </Text>
-            <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1}>·</Text>
-          </>
-        ) : null}
         <Text font={10} fontWeight="bold" foregroundStyle={lineColor} lineLimit={1}>
           {data.isNative}
         </Text>
         <Text font={10} foregroundStyle={THEME.dim}>·</Text>
-        <Text
-          font={10}
-          fontWeight="bold"
-          foregroundStyle={originColor}
-          lineLimit={1}
-          minScaleFactor={0.8}
-        >
+        <Text font={10} fontWeight="bold" foregroundStyle={originColor} lineLimit={1} minScaleFactor={0.8}>
           {data.isHomeBroadband}
         </Text>
         <Spacer />
