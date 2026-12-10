@@ -1,5 +1,5 @@
-import { fetch } from "scripting"
 import { DEFAULT_MAGPIE, DEFAULT_MAGPIE_WORKBUDDY, WORKBUDDY_ICON_IMAGE, MetricBalanceData } from "./types"
+import { fetchWithTimeout } from "./ipinfo"
 
 // ============================================================
 // Magpie Web 今日用量总览
@@ -157,6 +157,35 @@ function fallbackCookie(base: string, apiKey: string): string {
   return `magpie_web_${port}=${apiKey}`
 }
 
+const SESSION_CACHE_KEY = "dashboard_kit_magpie_session_v1"
+const SESSION_TTL = 15 * 60 * 1000
+
+function getCachedCookie(base: string): string {
+  try {
+    const c = Storage.get<any>(SESSION_CACHE_KEY, { shared: true }) || Storage.get<any>(SESSION_CACHE_KEY)
+    if (c && c.base === base && c.cookie && Date.now() - Number(c.at || 0) < SESSION_TTL) {
+      return String(c.cookie)
+    }
+  } catch {}
+  return ""
+}
+
+function saveCachedCookie(base: string, cookie: string) {
+  if (!cookie) return
+  try {
+    const v = { base, cookie, at: Date.now() }
+    Storage.set(SESSION_CACHE_KEY, v, { shared: true })
+    Storage.set(SESSION_CACHE_KEY, v)
+  } catch {}
+}
+
+function clearCachedCookie() {
+  try {
+    Storage.remove(SESSION_CACHE_KEY, { shared: true })
+    Storage.remove(SESSION_CACHE_KEY)
+  } catch {}
+}
+
 /**
  * Magpie Web 鉴权：GET /?k=KEY 返回 303 + Set-Cookie。
  * 必须取消自动重定向，否则最终 200 响应里看不到原始 Set-Cookie。
@@ -165,18 +194,32 @@ function fallbackCookie(base: string, apiKey: string): string {
 async function establishSession(base: string, apiKey: string): Promise<MagpieSession> {
   if (!apiKey) return { cookie: "", status: 0, location: "" }
   try {
-    const r = await fetch(withKeyParam(`${base}/`, apiKey), {
-      method: "GET",
-      timeout: 3,
-      allowInsecureRequest: base.startsWith("http://"),
-      handleRedirect: async () => null,
-    })
+    const r = await fetchWithTimeout(
+      withKeyParam(`${base}/`, apiKey),
+      {
+        method: "GET",
+        allowInsecureRequest: base.startsWith("http://"),
+        handleRedirect: async () => null,
+      },
+      2500,
+    )
     const h: any = r?.headers || {}
     const location = String(h.location || h.map?.location || h["Location"] || "")
-    return { cookie: pickSetCookie(r), status: Number(r?.status ?? 0), location }
+    const cookie = pickSetCookie(r)
+    if (cookie) saveCachedCookie(base, cookie)
+    return { cookie, status: Number(r?.status ?? 0), location }
   } catch {
     return { cookie: "", status: 0, location: "" }
   }
+}
+
+async function resolveSessionCookie(base: string, apiKey: string): Promise<string> {
+  const cached = getCachedCookie(base)
+  if (cached) return cached
+  const sess = await establishSession(base, apiKey)
+  const cookie = sess.cookie || fallbackCookie(base, apiKey)
+  if (cookie) saveCachedCookie(base, cookie)
+  return cookie
 }
 
 function n(v: any): number {
@@ -251,17 +294,36 @@ export async function refreshMagpieData(): Promise<MetricBalanceData | null> {
   const existing = getMagpieData()
   if (existing.statusText === "未配置" || existing.statusText === "等待更新") saveMagpieData(seed)
 
-  const sess = await establishSession(base, apiKey)
-  // 优先用服务端给的会话 cookie；拿不到就自己拼（Magpie 只认 magpie_web_<端口>=<k>）。
-  const cookie = sess.cookie || fallbackCookie(base, apiKey)
+  let cookie = await resolveSessionCookie(base, apiKey)
 
   try {
-    const res = await fetch(`${base}${USAGE_PATH}`, {
-      method: "GET",
-      headers: { Accept: "application/json", Cookie: cookie },
-      timeout: 12,
-      allowInsecureRequest: base.startsWith("http://"),
-    })
+    let res = await fetchWithTimeout(
+      `${base}${USAGE_PATH}`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json", Cookie: cookie },
+        allowInsecureRequest: base.startsWith("http://"),
+      },
+      5000,
+    )
+    // 缓存的 cookie 失效时重握手重试一次
+    if (res && (res.status === 401 || (res.status >= 300 && res.status < 400))) {
+      clearCachedCookie()
+      const sess = await establishSession(base, apiKey)
+      const freshCookie = sess.cookie || fallbackCookie(base, apiKey)
+      if (freshCookie && freshCookie !== cookie) {
+        cookie = freshCookie
+        res = await fetchWithTimeout(
+          `${base}${USAGE_PATH}`,
+          {
+            method: "GET",
+            headers: { Accept: "application/json", Cookie: cookie },
+            allowInsecureRequest: base.startsWith("http://"),
+          },
+          4500,
+        )
+      }
+    }
     if (res.ok) {
       const json: any = await res.json().catch(() => null)
       const data = parseUsage(json)
@@ -296,65 +358,9 @@ export async function refreshMagpieData(): Promise<MetricBalanceData | null> {
 }
 
 // ═════════════════════════════════════════════════════════════════
-// WorkBuddy 账号池积分：独立配置（不跟 Magpie 卡片共用）
-// ═════════════════════════════════════════════════════════════════
-export const WBQ_ENDPOINT_KEY = "dashboard_kit_wbquota_endpoint"
-export const WBQ_KEY = "dashboard_kit_wbquota_key"
-
-export function getWbQuotaSettings(): MagpieSettings {
-  const s: MagpieSettings = {}
-  try {
-    if (Keychain.contains(WBQ_ENDPOINT_KEY)) s.endpoint = Keychain.get(WBQ_ENDPOINT_KEY) || ""
-    if (Keychain.contains(WBQ_KEY)) s.apiKey = Keychain.get(WBQ_KEY) || ""
-  } catch {}
-  return s
-}
-
-export function hasWbQuotaConfigured(): boolean {
-  const s = getWbQuotaSettings()
-  return !!(s.endpoint || "").trim() && !!(s.apiKey || "").trim()
-}
-
-export function saveWbQuotaSettings(endpoint: string, apiKey: string) {
-  Keychain.set(WBQ_ENDPOINT_KEY, endpoint, { accessibility: "first_unlock_this_device" })
-  if (apiKey) Keychain.set(WBQ_KEY, apiKey, { accessibility: "first_unlock_this_device" })
-  else Keychain.remove(WBQ_KEY)
-}
-
-export function clearWbQuotaSettings() {
-  try {
-    Keychain.remove(WBQ_ENDPOINT_KEY)
-    Keychain.remove(WBQ_KEY)
-  } catch {}
-}
-
-// ═════════════════════════════════════════════════════════════════
 // WorkBuddy 账号池积分（数据来自 /api/usage/quotas）
 // ═════════════════════════════════════════════════════════════════
 export const MAGPIE_WB_CACHE_KEY = "dashboard_kit_magpie_wb_cache_v1"
-const WB_DAILY_KEY = "dashboard_kit_wbquota_daily"
-
-function readWbDaily(): { date: string; used: number } | null {
-  try {
-    const d = Storage.get<any>(WB_DAILY_KEY, { shared: true }) || Storage.get<any>(WB_DAILY_KEY)
-    if (d && typeof d === "object" && d.date) return d
-  } catch {}
-  return null
-}
-
-function writeWbDaily(d: { date: string; used: number }) {
-  try {
-    Storage.set(WB_DAILY_KEY, d, { shared: true })
-    Storage.set(WB_DAILY_KEY, d)
-  } catch {}
-}
-
-function wbTodayKey(): string {
-  const t = new Date()
-  const p = (n: number) => (n < 10 ? "0" + n : String(n))
-  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`
-}
-
 
 const WB_FILE_CACHE_PATH =
   FileManager.appGroupDocumentsDirectory + "/dashboard_kit_wbquota_cache.json"
@@ -454,12 +460,15 @@ async function loadEnabledMap(base: string, cookie: string): Promise<Map<string,
     return new Map(Object.entries(cached.map as Record<string, boolean>))
   }
   try {
-    const res: any = await fetch(`${base}/api/providers`, {
-      method: "GET",
-      headers: { Accept: "application/json", Cookie: cookie },
-      timeout: 6,
-      allowInsecureRequest: base.startsWith("http://"),
-    })
+    const res: any = await fetchWithTimeout(
+      `${base}/api/providers`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json", Cookie: cookie },
+        allowInsecureRequest: base.startsWith("http://"),
+      },
+      4000,
+    )
     if (res.ok) {
       const j: any = await res.json().catch(() => null)
       const prov = (j?.providers || []).find((x: any) => x?.id === "workbuddy")
@@ -488,8 +497,8 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
   const apiKey = (settings.apiKey || "").trim()
   const prev = getMagpieWorkBuddyData()
   const keepPrev = (status: string) =>
-    prev.ok && prev.mainValue && prev.mainValue !== "--"
-      ? { ...prev, statusText: status, updatedAt: new Date().toISOString() }
+    prev.mainValue && prev.mainValue !== "--"
+      ? { ...prev, statusText: status, updatedAt: prev.updatedAt }
       : null
 
   // 把状态写进缓存，小组件上就能直接看到卡在哪一步。
@@ -506,29 +515,35 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
 
   if (!base || !apiKey) return saveState("未配置", "先配上面的 Magpie 网关")
 
-  const sess = await establishSession(base, apiKey)
-  const cookie = sess.cookie || fallbackCookie(base, apiKey)
+  const cookie = await resolveSessionCookie(base, apiKey)
 
   try {
-    // 今日积分和配额并行拉：串行最多要 12+20=32 秒，直接顶到小组件 30 秒时限
-    const usagePromise: Promise<any> = fetch(
-      `${base}/api/usage/requests?period=today&tz=Asia%2FShanghai&limit=1`,
-      {
-        method: "GET",
-        headers: { Accept: "application/json", Cookie: cookie },
-        timeout: 8,
-        allowInsecureRequest: base.startsWith("http://"),
-      }
-    ).catch(() => null)
+    // quotas / 今日用量 / 账号启用状态 三路并行，彻底避免串行叠加超时
+    const [res, usageRes, enabledMap] = await Promise.all([
+      fetchWithTimeout(
+        `${base}${QUOTAS_PATH}`,
+        {
+          method: "GET",
+          headers: { Accept: "application/json", Cookie: cookie },
+          allowInsecureRequest: base.startsWith("http://"),
+        },
+        5000,
+      ),
+      fetchWithTimeout(
+        `${base}/api/usage/requests?period=today&tz=Asia%2FShanghai&limit=1`,
+        {
+          method: "GET",
+          headers: { Accept: "application/json", Cookie: cookie },
+          allowInsecureRequest: base.startsWith("http://"),
+        },
+        5000,
+      ).catch(() => null),
+      loadEnabledMap(base, cookie).catch(() => new Map<string, boolean>()),
+    ])
 
-    const res = await fetch(`${base}${QUOTAS_PATH}`, {
-      method: "GET",
-      headers: { Accept: "application/json", Cookie: cookie },
-      timeout: 8,
-      allowInsecureRequest: base.startsWith("http://"),
-    })
     if (!res.ok) {
       const st = Number(res?.status ?? 0)
+      if (st === 401 || (st >= 300 && st < 400)) clearCachedCookie()
       if (st === 401) return saveState("密钥无效", "检查 Magpie 的 k 值")
       if (st >= 300 && st < 400) return saveState("被网关拦截", "前置网关要求登录")
       return saveState(`接口错误 ${st}`, "Magpie 接口异常")
@@ -537,13 +552,8 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
     const list: any = await res.json().catch(() => null)
     const rows = Array.isArray(list) ? list : []
     const accts = rows.filter((p: any) =>
-      String(p?.provider || "").toLowerCase().includes("workbuddy")
+      String(p?.provider || "").toLowerCase().includes("workbuddy"),
     )
-
-    // 账号启用状态只在 /api/providers 里（quotas 不带）。
-    // 那个接口有 90KB 左右，小组件环境容易超时，所以缓存 5 分钟、超时给 6 秒；
-    // 拉不到就用上一次的缓存，实在没有就当全部开启。
-    const enabledMap = await loadEnabledMap(base, cookie)
 
     let remain = 0      // 只算已开启的账号
     let total = 0
@@ -582,9 +592,8 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
     // 今日积分：接口顶层就有 credits 汇总（各行明细有 500 条上限，靠 rows 累加会少算）
     let todayUsed = 0
     try {
-      const r2: any = await usagePromise
-      if (r2 && r2.ok) {
-        const j: any = await r2.json().catch(() => null)
+      if (usageRes && usageRes.ok) {
+        const j: any = await usageRes.json().catch(() => null)
         todayUsed = Number(j?.credits) || 0
         // 顶层没给就用 callerKeys 汇总兜底
         if (!todayUsed) {

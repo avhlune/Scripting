@@ -11,6 +11,7 @@ import {
   Spacer,
   Text,
   TextField,
+  Toggle,
   useState,
   VStack,
   Widget,
@@ -24,32 +25,34 @@ import {
   MAGPIE_CACHE_KEY,
   getSurgeSettings,
   saveSurgeSettings,
+  clearSurgeSettings,
   hasSurgeConfigured,
   probeSurge,
   getSubSettings,
   saveSubSettings,
   hasSubConfigured,
   refreshSubData,
+  getIpSettings,
+  saveIpSettings,
+  clearIpapiKey,
+  hasIpapiConfigured,
+  probeIpapiKey,
   hasMagpieConfigured,
   refreshMagpieData,
   refreshMagpieWorkBuddyData,
   refreshIpData,
   parseMagpieInput,
 } from "./data"
-import { THEME } from "./theme"
 import { WIDGET_OPTIONS, WORKBUDDY_ICON_IMAGE } from "./types"
 
 // 引用系统标准全局 Dialog 对话框（Scripting 官方标准 API）
 const gPrompt = (options: any) => Dialog.prompt(options)
 const gAlert = (message: string) => Dialog.alert(message)
 const gConfirm = (message: string) => Dialog.confirm(message)
-const COLOR_SUCCESS = THEME.green
-const COLOR_WARN = THEME.yellow
 const BG_BOX = { light: "#F1F5F9", dark: "#1E293B" } as any
 
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUBTITLE = { light: "#6B7280", dark: "#9CA3AF" } as any
-const C_SECTION_HEADER = { light: "#4B5563", dark: "#9CA3AF" } as any
 
 function OptionBrandIcon({ id }: { id: string }) {
   if (id === "workbuddy") {
@@ -76,7 +79,7 @@ function OptionBrandIcon({ id }: { id: string }) {
   )
 }
 
-/** 引导录入 WorkBuddy 配置 */
+/** 引导录入 Magpie 配置 */
 async function configureMagpie() {
   const curEndpoint = Keychain.contains(MAGPIE_ENDPOINT_KEY) ? Keychain.get(MAGPIE_ENDPOINT_KEY) || "" : ""
   const curKey = Keychain.contains(MAGPIE_KEY) ? Keychain.get(MAGPIE_KEY) || "" : ""
@@ -103,7 +106,6 @@ async function configureMagpie() {
     return
   }
 
-  // 若链接里没带密钥，且已有旧密钥则保留；否则留空
   const finalKey = parsed.apiKey || curKey || ""
   Keychain.set(MAGPIE_ENDPOINT_KEY, parsed.endpoint, { accessibility: "first_unlock_this_device" })
   if (finalKey) {
@@ -116,18 +118,19 @@ async function configureMagpie() {
   const refreshStartedAt = Date.now()
   const res = await refreshMagpieData()
   const refreshedAt = Date.parse(res?.updatedAt || "") || 0
-  const realSuccess = !!res && res.statusText === "在线" && res.mainValue !== "--" && refreshedAt >= refreshStartedAt - 1000
+  const realSuccess =
+    !!res && res.statusText === "在线" && res.mainValue !== "--" && refreshedAt >= refreshStartedAt - 1000
   if (realSuccess) {
     Widget.reloadAll()
     await gAlert(
-      `✓ 连接成功！\n\n${res.mainLabel}：${res.mainValue}\n${res.subLabel1}：${res.subValue1}\n${res.subLabel2}：${res.subValue2}\n\n小组件现已展示今日真实用量。`
+      `✓ 连接成功！\n\n${res.mainLabel}：${res.mainValue}\n${res.subLabel1}：${res.subValue1}\n${res.subLabel2}：${res.subValue2}\n\n小组件现已展示今日真实用量。`,
     )
   } else {
     Widget.reloadAll()
     const st = (res?.statusText || "").trim()
     if (st === "被网关拦截") {
       await gAlert(
-        "配置已保存，但请求被前置网关挡住了。\n\n服务端回了跳转，要求先登录网关（常见于 fn-knock、带登录页的反向代理），脚本拿不到 Magpie 的会话 cookie。\n\n处理办法二选一：\n1. 改用内网地址，例如 http://192.168.1.100:3430/?k=…\n2. 在该网关里把这条域名规则设为免认证（Magpie 自身有 k 值保护）"
+        "配置已保存，但请求被前置网关挡住了。\n\n服务端回了跳转，要求先登录网关（常见于 fn-knock、带登录页的反向代理），脚本拿不到 Magpie 的会话 cookie。\n\n处理办法二选一：\n1. 改用内网地址，例如 http://192.168.1.100:3430/?k=…\n2. 在该网关里把这条域名规则设为免认证（Magpie 自身有 k 值保护）",
       )
     } else if (st === "密钥无效") {
       await gAlert("地址已连通，但密钥不对。\n请重新复制管理台链接里的 k 值再试一次。")
@@ -146,6 +149,7 @@ async function clearMagpieConfig() {
   Keychain.remove(MAGPIE_QUOTA_PATH_KEY)
   Storage.remove(MAGPIE_CACHE_KEY, { shared: true })
   Storage.remove(MAGPIE_CACHE_KEY)
+  Widget.reloadAll()
   await gAlert("已清除配置，Magpie 卡片已恢复为默认数据。")
 }
 
@@ -170,10 +174,67 @@ async function configureSurge() {
   if (key === null) return
 
   saveSurgeSettings({ endpoint: endpoint.trim() || "http://127.0.0.1:6171", apiKey: key.trim() })
-  Widget.reloadAll()
   const probe = await probeSurge()
+  await refreshIpData().catch(() => null)
+  Widget.reloadAll()
   await gAlert(
-    `已保存，接口探测结果：\n\n${probe}\n\n这个地址只给 IP 卡片查「入口」用，不再单独出 Surge 看板。`
+    `已保存，接口探测结果：\n\n${probe}\n\nIP 检测卡片会自动读取 Surge 最终代理策略名与入口 IP。`,
+  )
+}
+
+/** IP 检测配置页：ipapi.is 互补 Key + IP 打码开关 */
+function IpConfigView() {
+  const dismiss = Navigation.useDismiss()
+  const init = getIpSettings()
+  const [apiKey, setApiKey] = useState(init.ipapiKey)
+  const [markIP, setMarkIP] = useState(init.markIP)
+
+  return (
+    <NavigationStack>
+      <List
+        navigationTitle="IP 检测设置"
+        navigationBarTitleDisplayMode="inline"
+        toolbar={{
+          confirmationAction: (
+            <Button
+              title="保存"
+              action={async () => {
+                const trimmed = apiKey.trim()
+                saveIpSettings({ ipapiKey: trimmed, markIP })
+                dismiss()
+                const probe = trimmed ? await probeIpapiKey(trimmed) : ""
+                await refreshIpData().catch(() => null)
+                Widget.reloadAll()
+                await gAlert(
+                  trimmed
+                    ? `已保存设置。\n\n${probe}\n\n规则：IPPure 与真实落地一致时走 IPPure（不耗额度）；出口不同或超时时自动用 ipapi.is 补查（同 IP 缓存 10 分钟）。`
+                    : "已保存设置（当前仅使用 IPPure，未启用 ipapi.is 互补）。",
+                )
+              }}
+            />
+          ),
+        }}
+      >
+        <Section
+          header={<Text>ipapi.is 互补查询（可选）</Text>}
+          footer={
+            <Text>
+              密钥仅保存在本机 Keychain，通过 Authorization 请求头发送。当机场将 my.ippure.com 单独分流导致出口与真实落地不同时，自动改用 ipapi.is 免费 Key（1,000 次/天）查询真实落地风控，同 IP 缓存 10 分钟。
+            </Text>
+          }
+        >
+          <TextField
+            title="API Key"
+            value={apiKey}
+            prompt="留空则仅用 IPPure"
+            onChanged={setApiKey}
+          />
+        </Section>
+        <Section header={<Text>显示选项</Text>}>
+          <Toggle title="IP 打码显示（隐藏中间段）" value={markIP} onChanged={setMarkIP} />
+        </Section>
+      </List>
+    </NavigationStack>
   )
 }
 
@@ -203,7 +264,7 @@ function SubConfigView() {
                   await gAlert(
                     d.ok
                       ? `✓ 已更新\n\n${d.name}\n剩余：${(d.remainBytes / 1024 / 1024 / 1024).toFixed(2)} GB\n已用：${d.pct}%${d.expireText ? `\n到期：${d.expireText}` : ""}`
-                      : "已保存，但没取到订阅流量信息。\n确认订阅链接能在浏览器打开，且响应头带 subscription-userinfo。"
+                      : "已保存，但没取到订阅流量信息。\n确认订阅链接能在浏览器打开，且响应头带 subscription-userinfo。",
                   )
                 }
               }}
@@ -227,11 +288,45 @@ function SubConfigView() {
   )
 }
 
+async function launchPreview(optId: string, optName: string, family: string) {
+  const paramOptions = Object.fromEntries(WIDGET_OPTIONS.map((o) => [o.name, o.id]))
+  if (optId === "workbuddy") {
+    await refreshMagpieWorkBuddyData().catch(() => null)
+  } else if (optId === "magpie") {
+    await refreshMagpieData().catch(() => null)
+  } else if (optId === "sub") {
+    await refreshSubData().catch(() => null)
+  } else if (optId === "ip") {
+    await refreshIpData().catch(() => null)
+  }
+
+  try {
+    Storage.set("dashboard_kit_preview_active_id", optId, { shared: true })
+    Storage.set("dashboard_kit_preview_active_id", optId)
+    FileManager.writeAsStringSync(
+      FileManager.appGroupDocumentsDirectory + "/dashboard_kit_preview_active.txt",
+      optId,
+    )
+  } catch {}
+
+  await Widget.preview({
+    family: family as any,
+    parameters: {
+      options: paramOptions,
+      default: optName,
+    },
+  })
+}
+
 export default function ConfigView() {
   const dismiss = Navigation.useDismiss()
+  const [, setRev] = useState(0)
+  const reloadState = () => setRev((v) => v + 1)
+
   const hasSurge = hasSurgeConfigured()
   const hasMagpie = hasMagpieConfigured()
   const hasSub = hasSubConfigured()
+  const hasIpapi = hasIpapiConfigured()
 
   return (
     <NavigationStack>
@@ -258,7 +353,7 @@ export default function ConfigView() {
               font={{ name: "system", size: 8 }}
               foregroundStyle={hasSurge ? "#10B981" : "#F59E0B"}
             />
-            <Text font={14} fontWeight="medium">Surge API（IP 入口查询）</Text>
+            <Text font={14} fontWeight="medium">Surge API（IP 策略与入口）</Text>
             <Spacer />
             <Button
               title={hasSurge ? "已配置" : "去配置"}
@@ -266,9 +361,27 @@ export default function ConfigView() {
               controlSize="mini"
               action={async () => {
                 await configureSurge()
+                reloadState()
               }}
             />
+            {hasSurge ? (
+              <Button
+                title="清除"
+                role="destructive"
+                buttonStyle="bordered"
+                controlSize="mini"
+                action={async () => {
+                  const ok = await gConfirm("确定要清除 Surge API 配置吗？")
+                  if (!ok) return
+                  clearSurgeSettings()
+                  Widget.reloadAll()
+                  reloadState()
+                  await gAlert("已清除 Surge API 配置。")
+                }}
+              />
+            ) : null}
           </HStack>
+
           <HStack spacing={10} alignment="center">
             <Image
               systemName="circle.fill"
@@ -283,6 +396,7 @@ export default function ConfigView() {
               controlSize="mini"
               action={async () => {
                 await configureMagpie()
+                reloadState()
               }}
             />
             {hasMagpie ? (
@@ -293,10 +407,12 @@ export default function ConfigView() {
                 controlSize="mini"
                 action={async () => {
                   await clearMagpieConfig()
+                  reloadState()
                 }}
               />
             ) : null}
           </HStack>
+
           <HStack spacing={10} alignment="center">
             <Image
               systemName="circle.fill"
@@ -311,6 +427,7 @@ export default function ConfigView() {
               controlSize="mini"
               action={async () => {
                 await Navigation.present(<SubConfigView />)
+                reloadState()
               }}
             />
             {hasSub ? (
@@ -324,11 +441,13 @@ export default function ConfigView() {
                   if (!ok) return
                   saveSubSettings({ name: "机场订阅", url: "" })
                   Widget.reloadAll()
+                  reloadState()
                   await gAlert("已清除。")
                 }}
               />
             ) : null}
           </HStack>
+
           <HStack spacing={10} alignment="center">
             <Image
               systemName="circle.fill"
@@ -341,15 +460,40 @@ export default function ConfigView() {
               {hasMagpie ? "跟随 Magpie 配置" : "先配置上面的 Magpie 网关"}
             </Text>
           </HStack>
+
           <HStack spacing={10} alignment="center">
             <Image
               systemName="circle.fill"
               font={{ name: "system", size: 8 }}
               foregroundStyle="#10B981"
             />
-            <Text font={14} fontWeight="medium">IP 检测</Text>
+            <Text font={14} fontWeight="medium">IP 检测（ipapi.is 互补）</Text>
             <Spacer />
-            <Text font={12} foregroundStyle={C_SUBTITLE}>无需配置</Text>
+            <Button
+              title={hasIpapi ? "已配置" : "设置"}
+              buttonStyle="bordered"
+              controlSize="mini"
+              action={async () => {
+                await Navigation.present(<IpConfigView />)
+                reloadState()
+              }}
+            />
+            {hasIpapi ? (
+              <Button
+                title="清除"
+                role="destructive"
+                buttonStyle="bordered"
+                controlSize="mini"
+                action={async () => {
+                  const ok = await gConfirm("确定要清除 ipapi.is API Key 吗？")
+                  if (!ok) return
+                  clearIpapiKey()
+                  Widget.reloadAll()
+                  reloadState()
+                  await gAlert("已清除 ipapi.is Key。")
+                }}
+              />
+            ) : null}
           </HStack>
         </Section>
 
@@ -362,10 +506,7 @@ export default function ConfigView() {
               padding={{ top: 6, bottom: 6 }}
               alignment="center"
             >
-              <ZStack
-                frame={{ width: 36, height: 36 }}
-                alignment="center"
-              >
+              <ZStack frame={{ width: 36, height: 36 }} alignment="center">
                 <RoundedRectangle
                   fill={BG_BOX}
                   cornerRadius={10}
@@ -379,11 +520,7 @@ export default function ConfigView() {
                   <Text font={15} fontWeight="bold" foregroundStyle={C_TITLE}>
                     {opt.name}
                   </Text>
-                  <Text
-                    font={11}
-                    fontWeight="medium"
-                    foregroundStyle="#6366F1"
-                  >
+                  <Text font={11} fontWeight="medium" foregroundStyle="#6366F1">
                     {`ID: ${opt.id}`}
                   </Text>
                 </HStack>
@@ -392,51 +529,38 @@ export default function ConfigView() {
                 </Text>
               </VStack>
               <Spacer />
-              <Button
-                title="预览"
-                buttonStyle="borderedProminent"
-                controlSize="small"
-                action={async () => {
-                  const paramOptions = Object.fromEntries(
-                    WIDGET_OPTIONS.map((o) => [o.name, o.id])
-                  )
-                  // 针对在线看板，在启动预览前触发一次数据准备
-                  if (opt.id === "workbuddy") {
-                    await refreshMagpieWorkBuddyData().catch(() => null)
-                  } else if (opt.id === "magpie") {
-                    await refreshMagpieData().catch(() => null)
-                  } else if (opt.id === "sub") {
-                    await refreshSubData().catch(() => null)
-                  } else if (opt.id === "ip") {
-                    await refreshIpData().catch(() => null)
-                  }
-
-                  // 保存当前预览卡片 ID 供预览渲染时优先读取
-                  try {
-                    Storage.set("dashboard_kit_preview_active_id", opt.id, { shared: true })
-                    Storage.set("dashboard_kit_preview_active_id", opt.id)
-                    FileManager.writeAsStringSync(
-                      FileManager.appGroupDocumentsDirectory + "/dashboard_kit_preview_active.txt",
-                      opt.id
-                    )
-                  } catch {}
-
-                  // 预览尺寸直接用看板自己的默认尺寸（见 WIDGET_OPTIONS.defaultFamily）
-                  const previewFamily = opt.defaultFamily as any
-
-                  await Widget.preview({
-                    family: previewFamily,
-                    parameters: {
-                      options: paramOptions,
-                      default: opt.name,
-                    },
-                  })
-                }}
-              />
+              {opt.id === "ip" ? (
+                <HStack spacing={6}>
+                  <Button
+                    title="小号"
+                    buttonStyle="borderedProminent"
+                    controlSize="small"
+                    action={async () => {
+                      await launchPreview(opt.id, opt.name, "systemSmall")
+                    }}
+                  />
+                  <Button
+                    title="中号"
+                    buttonStyle="bordered"
+                    controlSize="small"
+                    action={async () => {
+                      await launchPreview(opt.id, opt.name, "systemMedium")
+                    }}
+                  />
+                </HStack>
+              ) : (
+                <Button
+                  title="预览"
+                  buttonStyle="borderedProminent"
+                  controlSize="small"
+                  action={async () => {
+                    await launchPreview(opt.id, opt.name, opt.defaultFamily)
+                  }}
+                />
+              )}
             </HStack>
           ))}
         </Section>
-
       </List>
     </NavigationStack>
   )

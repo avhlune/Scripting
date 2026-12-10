@@ -1,432 +1,635 @@
-// File: utils/ip.ts
-// 获取 IP 信息并计算风险值（修正版）
+// ============================================================
+// IP 探测与纯净度解析层（与 NetworkInfo.sgmodule 逻辑完全对齐）
+//   1. 真实落地：ip-api.com（含 hosting/proxy/mobile/as 中文地区）
+//   2. 国内直连：myip4.ipip.net/json（纯 IPv4，失败降级 speedtest.cn）
+//   3. 纯净度主源：my.ippure.com/v1/info + RIPEstat ASN 持有者（30 天缓存）
+//   4. 纯净度互补：当 IPPure 出口与真实落地不同（或超时）且配置了 ipapi.is Key，
+//      用 Authorization: Bearer <key> 查询 api.ipapi.is/?q=<落地IP>（同 IP 缓存 10 分钟）
+// ============================================================
 import { fetch, Device } from "scripting"
+import type { PurityLevel } from "./types"
 
-export const API_URL = "http://ip-api.com/json/?lang=zh-CN"
+const DIRECT_URL = "https://myip4.ipip.net/json"
+const SPEEDTEST_IP_URL = "https://api-v3.speedtest.cn/ip"
+const IPAPI_FIELDS = "status,country,countryCode,regionName,city,isp,org,as,hosting,proxy,mobile,query"
+const IPPURE_URL = "https://my.ippure.com/v1/info"
+const IPAPI_IS_URL = "https://api.ipapi.is/?q="
+const ASN_URL = "https://stat.ripe.net/data/as-overview/data.json?resource=AS"
 
-// 国内探针：只有真正部署在境内的节点才有意义。
-// ip.3322.net / ddns.oray.com 现在大量失效（2026-11 实测超时），换用 ipip 优先。
-const CHINA_IP_APIS = [
-  "https://myip.ipip.net",        // 首选：国内服务器，纯文本
-  "https://ip.3322.net",          // 备用1
-  "https://ddns.oray.com/checkip" // 备用2
+const ASN_TTL = 30 * 24 * 3600 * 1000
+const ASN_RETRY = 3600 * 1000
+const IPAPI_IS_TTL = 10 * 60 * 1000
+const IPAPI_IS_CACHE_KEY = "dashboard_kit_ipapi_is_cache_v1"
+const IPAPI_IS_CACHE_FILE =
+  FileManager.appGroupDocumentsDirectory + "/dashboard_kit_ipapi_is_cache.json"
+
+const MOBILE_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+
+export interface IpApiInfo {
+  ip: string
+  country: string
+  countryCode: string
+  regionName: string
+  city: string
+  isp: string
+  org: string
+  asn: string
+  hosting: boolean
+  proxy: boolean
+  mobile: boolean
+}
+
+export interface DirectInfo {
+  ip: string
+  countryCode: string
+  place: string
+  isp: string
+}
+
+export interface IpPureInfo {
+  ip: string
+  isV6: boolean
+  score: number | null
+  bandName: string
+  bandLevel: PurityLevel
+  asnNum: number
+  asn: string
+  org: string
+  country: string
+  countryCode: string
+  city: string
+  residential: boolean | null
+  broadcast: boolean | null
+  error?: string
+}
+
+export interface IpapiIsInfo {
+  ip: string
+  isDatacenter: boolean
+  isVpn: boolean
+  isProxy: boolean
+  isTor: boolean
+  isAbuser: boolean
+  isMobile: boolean
+  companyType: string
+  asnType: string
+  companyScore: string
+  asnScore: string
+  org: string
+  asn: string
+  error?: string
+}
+
+// IPPure 官网 6 档映射
+const IPPURE_BANDS: { max: number; name: string; level: PurityLevel }[] = [
+  { max: 15, name: "极度纯净", level: "safe" },
+  { max: 25, name: "纯净", level: "safe" },
+  { max: 40, name: "中性", level: "safe" },
+  { max: 50, name: "轻度风险", level: "warn" },
+  { max: 70, name: "中度风险", level: "orange" },
+  { max: 100, name: "极度风险", level: "danger" },
 ]
 
-export interface IPInfo {
-  query: string;
-  country: string;
-  countryCode: string;
-  regionName: string;
-  city: string;
-  isp: string;
-  org: string;
-  as: string;
-  status: string;
-  /** IPPure 给的住宅/机房、广播/原生、纯净度分 */
-  isResidential?: boolean;
-  isBroadcast?: boolean;
-  fraudScore?: number;
+// ipapi.is abuser_score 分级映射
+const IPAPI_RISK_LEVELS: Record<string, { rank: number; name: string; level: PurityLevel }> = {
+  "very low": { rank: 1, name: "极低风险", level: "safe" },
+  low: { rank: 2, name: "低风险", level: "safe" },
+  elevated: { rank: 3, name: "轻度风险", level: "warn" },
+  high: { rank: 4, name: "高风险", level: "orange" },
+  "very high": { rank: 5, name: "极高风险", level: "danger" },
 }
 
-const RISK_KEYWORDS = {
-  dataCenter: [
-    "数据中心", "机房", "IDC",
-    "Amazon", "AWS", "Google", "Microsoft", "Azure", "Oracle", "Tencent", "Alibaba",
-    "Cloudflare", "DMIT", "Vultr", "DigitalOcean", "Linode", "OVH", "Hetzner", "Contabo",
-    "Leaseweb", "RackNerd", "CloudCone", "BandwagonHost", "V.PS", "Misaka", "Akile",
-    "ByteVirt", "阿里云", "腾讯云", "华为云", "金山云", "UCloud",
-    // 通用机房/托管词：没有品牌名时靠这些兜底
-    "cloud", "hosting", "datacenter", "data center", "dedicated", "colocation",
-    "server", "vps", "baremetal", "m247", "psychz", "choopa", "cogent", "leaseweb",
-  ],
-  homeBroadband: [
-    "电信", "移动", "联通", "广电", "宽带", "家庭", "住宅",
-    "ChinaNet", "Comcast", "Verizon", "AT&T", "Spectrum", "Cox",
-    // 通用宽带词 + 香港主流家宽品牌（netvigator 是 HKT 的住宅宽带）
-    "broadband", "residential", "fiber", "ftth", "adsl", "dsl", "cable",
-    "netvigator", "hkt", "pccw",
-  ],
-  highRiskCountries: ["俄罗斯", "印度", "乌克兰"],
-  vpnKeywords: ["VPN", "Proxy", "Tunnel", "虚拟", "加速器", "节点"]
-};
+const IPAPI_TYPE_ZH: Record<string, string> = {
+  hosting: "机房",
+  isp: "家宽",
+  business: "商宽",
+  education: "教育网",
+  government: "政府",
+  banking: "金融",
+}
 
-/**
- * 获取本地活跃的网络接口信息
- * 只在真的存在 tun/utun/ppp 这类隧道接口（且拿到非内网 IPv4）时才算 VPN
- */
-function getLocalNetworkInfo(): { hasVPNInterface: boolean; ifaceNames: string[] } {
+const COUNTRY_ZH: Record<string, string> = {
+  HK: "香港", MO: "澳门", TW: "台湾", CN: "中国", JP: "日本", KR: "韩国", SG: "新加坡", MY: "马来西亚",
+  TH: "泰国", VN: "越南", PH: "菲律宾", ID: "印尼", IN: "印度", AU: "澳大利亚", NZ: "新西兰", US: "美国",
+  CA: "加拿大", MX: "墨西哥", BR: "巴西", AR: "阿根廷", CL: "智利", GB: "英国", IE: "爱尔兰", DE: "德国",
+  FR: "法国", NL: "荷兰", BE: "比利时", LU: "卢森堡", CH: "瑞士", AT: "奥地利", IT: "意大利", ES: "西班牙",
+  PT: "葡萄牙", SE: "瑞典", NO: "挪威", DK: "丹麦", FI: "芬兰", PL: "波兰", CZ: "捷克", RO: "罗马尼亚",
+  BG: "保加利亚", HU: "匈牙利", GR: "希腊", UA: "乌克兰", TR: "土耳其", IL: "以色列", AE: "阿联酋",
+  SA: "沙特", QA: "卡塔尔", ZA: "南非", EG: "埃及", NG: "尼日利亚", KZ: "哈萨克斯坦", RU: "俄罗斯",
+  PK: "巴基斯坦", BD: "孟加拉",
+}
+
+const CN_ISP_MAP: Record<string, string> = {
+  电信: "中国电信",
+  联通: "中国联通",
+  移动: "中国移动",
+  广电: "中国广电",
+  铁通: "中国铁通",
+  教育网: "中国教育网",
+}
+
+const CITY_ZH: Record<string, string> = {
+  "kwai chung": "葵涌", "tseung kwan o": "将军澳", jordan: "佐敦", central: "中环",
+  "tsim sha tsui": "尖沙咀", "mong kok": "旺角", "causeway bay": "铜锣湾", "wan chai": "湾仔",
+  "sha tin": "沙田", kowloon: "九龙", "hong kong": "香港", aberdeen: "香港仔",
+  "yau ma tei": "油麻地", "sham shui po": "深水埗", "kwun tong": "观塘", "tai po": "大埔",
+  "tsuen wan": "荃湾", "tuen mun": "屯门", "yuen long": "元朗", "mantin heights": "何文田",
+  taipei: "台北", "taipei city": "台北", "new taipei": "新北", taoyuan: "桃园",
+  taichung: "台中", tainan: "台南", kaohsiung: "高雄", hsinchu: "新竹",
+  tokyo: "东京", osaka: "大阪", nagoya: "名古屋", yokohama: "横滨", fukuoka: "福冈",
+  sapporo: "札幌", kyoto: "京都", kobe: "神户", chiba: "千叶",
+  singapore: "新加坡", jurong: "裕廊", woodlands: "兀兰", tampines: "淡滨尼",
+  "los angeles": "洛杉矶", "san jose": "圣何塞", "san francisco": "旧金山",
+  "new york": "纽约", seattle: "西雅图", chicago: "芝加哥", dallas: "达拉斯",
+  miami: "迈阿密", ashburn: "阿什本", phoenix: "凤凰城", atlanta: "亚特兰大",
+  denver: "丹佛", portland: "波特兰", "san diego": "圣迭戈", houston: "休斯顿",
+  boston: "波士顿", washington: "华盛顿", "las vegas": "拉斯维加斯", fremont: "弗里蒙特",
+  seoul: "首尔", busan: "釜山", incheon: "仁川",
+}
+
+/** 带硬超时与定时器清理的 fetch：防止任何慢请求拖死小组件 */
+export async function fetchWithTimeout(url: string, opts: any = {}, ms = 4000): Promise<any> {
+  let timer: any = null
+  const merged = {
+    ...opts,
+    timeout: Math.max(1, Math.ceil(ms / 1000)),
+  }
   try {
-    const interfaces = Device.networkInterfaces();
-    const vpnInterfaceKeywords = ["utun", "ppp", "ipsec", "tun", "tap", "wireguard", "wg"];
-    const ifaceNames: string[] = [];
-
-    for (const [name, addresses] of Object.entries(interfaces || {})) {
-      const lowerName = name.toLowerCase();
-      if (!vpnInterfaceKeywords.some(kw => lowerName.includes(kw))) continue;
-      const list = Array.isArray(addresses) ? addresses : [];
-      const hasExternal = list.some((addr: any) => !addr.isInternal && addr.family === "IPv4");
-      if (hasExternal) ifaceNames.push(name);
-    }
-
-    return { hasVPNInterface: ifaceNames.length > 0, ifaceNames };
-  } catch (e) {
-    return { hasVPNInterface: false, ifaceNames: [] };
+    return await Promise.race([
+      fetch(url, merged),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timeout")), ms)
+      }),
+    ])
+  } finally {
+    if (timer !== null) clearTimeout(timer)
   }
 }
 
-function isPrivateIP(ip: string): boolean {
-  const parts = ip.split(".").map(Number);
-  if (parts.length !== 4) return false;
-  if (parts[0] === 10) return true;
-  if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
-  if (parts[0] === 192 && parts[1] === 168) return true;
-  if (parts[0] === 127) return true;
-  if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true; // CGNAT
-  return false;
-}
-
-function analyzeISP(isp: string, org: string): {
-  isDataCenter: boolean;
-  isHomeBroadband: boolean;
-  isVPNService: boolean;
-  confidence: number;
-} {
-  const ispLower = (isp || "").toLowerCase();
-  const orgLower = (org || "").toLowerCase();
-  const combined = `${ispLower} ${orgLower}`;
-
-  const isDataCenter = RISK_KEYWORDS.dataCenter.some(kw => combined.includes(kw.toLowerCase()));
-  const isHomeBroadband = RISK_KEYWORDS.homeBroadband.some(kw => combined.includes(kw.toLowerCase()));
-  const isVPNService = RISK_KEYWORDS.vpnKeywords.some(kw => combined.includes(kw.toLowerCase()));
-
-  let confidence = 50;
-  if (isDataCenter) confidence += 30;
-  if (isVPNService) confidence += 20;
-  if (isHomeBroadband) confidence -= 20;
-
-  return { isDataCenter, isHomeBroadband, isVPNService, confidence: Math.max(0, Math.min(100, confidence)) };
-}
-
-function isOverseasIP(ipInfo: IPInfo): boolean {
-  if (ipInfo.countryCode && ipInfo.countryCode !== "CN") return true;
-  if (ipInfo.country && !ipInfo.country.includes("中国")) return true;
-  return false;
-}
-
-/**
- * 综合判断 VPN/代理状态
- *
- * 关键修正：以前只有在「拿不到国内 IP」时才用海外 IP 兜底，
- * 结果全代理（国内探针也看到海外 IP）时两个 IP 一样，判定成直连。
- * 现在出口在海外本身就是代理的铁证，优先按它判。
- */
-export function detectVPNStatus(
-  ipInfo: IPInfo,
-  chinaIP: string | null
-): {
-  isVPN: boolean;
-  isProxy: boolean;
-  proxyType: string;
-  confidence: number;
-  method: string;
-} {
-  const localInfo = getLocalNetworkInfo();
-  const ispAnalysis = analyzeISP(ipInfo.isp, ipInfo.org);
-  const intlIP = ipInfo.query;
-  const overseas = isOverseasIP(ipInfo);
-
-  let vpnScore = 0;
-  let isProxy = false;
-  let proxyType = "";
-  const methods: string[] = [];
-
-  // 1. 出口 IP 在海外：国内直连不可能出现，等同代理
-  if (overseas) {
-    isProxy = true;
-    vpnScore += 50;
-    methods.push("海外出口");
-  }
-
-  // 2. 国内探针和出口 IP 不同 = 分流代理
-  if (chinaIP && intlIP && chinaIP !== intlIP) {
-    isProxy = true;
-    proxyType = "分流代理";
-    vpnScore += 20;
-    methods.push("IP分流");
-  }
-
-  // 3. 隧道接口（系统级 VPN）
-  if (localInfo.hasVPNInterface) {
-    vpnScore += 40;
-    methods.push("VPN接口");
-  }
-
-  // 4. ISP 特征
-  if (ispAnalysis.isVPNService) {
-    vpnScore += 35;
-    methods.push("VPN服务商");
-  } else if (ispAnalysis.isDataCenter) {
-    vpnScore += 25;
-    methods.push("数据中心");
-  }
-
-  if (ispAnalysis.isHomeBroadband && !ispAnalysis.isDataCenter) {
-    vpnScore -= 20;
-    methods.push("家宽特征");
-  }
-
-  let confidence = ispAnalysis.confidence;
-  if (vpnScore > 0) {
-    confidence = Math.min(95, confidence + vpnScore);
-  } else {
-    confidence = Math.max(5, confidence);
-  }
-
-  const isVPN = vpnScore >= 60;
-
-  // 没拿到隧道，但出口在海外：按有没有对比出分流来命名
-  if (isProxy && !localInfo.hasVPNInterface && !proxyType) {
-    proxyType = chinaIP ? "全局代理" : "代理";
-  }
-
-  return {
-    isVPN,
-    isProxy,
-    proxyType,
-    confidence,
-    method: methods.length > 0 ? methods.join("+") : "直连"
-  };
-}
-
-/** 带硬超时的 fetch：小组件有时限，任何请求挂住都会让整个脚本超时。 */
-async function fetchWithTimeout(url: string, opts: any, ms: number): Promise<any> {
-  return await Promise.race([
-    fetch(url, opts),
-    new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms + 400)),
-  ])
-}
-
-const IPPURE_URL = "https://my.ippure.com/v1/info"
-
-/** IPPure：直接给住宅/机房、广播/原生和纯净度分，比关键词猜准得多 */
-async function fetchIppure(): Promise<IPInfo | null> {
+function readJsonStore(key: string, filePath?: string): any {
   try {
-    const r: any = await fetchWithTimeout(
-      IPPURE_URL,
-      { headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" } },
-      8000,
+    const v = Storage.get<any>(key, { shared: true }) || Storage.get<any>(key)
+    if (v && typeof v === "object") return v
+  } catch {}
+  if (filePath) {
+    try {
+      if (FileManager.existsSync(filePath)) {
+        const raw = FileManager.readAsStringSync(filePath)
+        if (raw) return JSON.parse(raw)
+      }
+    } catch {}
+  }
+  return null
+}
+
+function writeJsonStore(key: string, value: any, filePath?: string) {
+  try {
+    Storage.set(key, value, { shared: true })
+    Storage.set(key, value)
+  } catch {}
+  if (filePath) {
+    try {
+      FileManager.writeAsStringSync(filePath, JSON.stringify(value))
+    } catch {}
+  }
+}
+
+export function extractASN(asField: string): string {
+  const m = String(asField || "").match(/AS\d+/i)
+  return m ? m[0].toUpperCase() : ""
+}
+
+function normalizeCnIsp(isp: string): string {
+  const text = String(isp || "").trim()
+  if (!text) return ""
+  return CN_ISP_MAP[text] || text
+}
+
+function cleanCnPart(raw: string): string {
+  return String(raw || "")
+    .trim()
+    .replace(/^(中国|香港特别行政区|澳门特别行政区)\s*/, "")
+    .replace(/(省|市|壮族自治区|回族自治区|维吾尔自治区|自治区)$/, "")
+    .trim()
+}
+
+export function shortCountry(countryCode: string, country?: string): string {
+  let cc = String(countryCode || "").trim().toUpperCase()
+  const raw = String(country || "").trim()
+  if (raw.includes("台湾") && cc === "CN") cc = "TW"
+  if (COUNTRY_ZH[cc]) return COUNTRY_ZH[cc]
+  return raw || cc || "--"
+}
+
+export function shortCity(city: string, countryName?: string, regionName?: string): string {
+  let raw = String(city || "").trim()
+  if (!raw && regionName) raw = String(regionName).trim()
+  if (!raw) return ""
+  raw = raw.split(/\s+or\s+/i)[0].trim()
+  const zh = CITY_ZH[raw.toLowerCase()] || raw
+  if (countryName && (zh === countryName || zh.toLowerCase() === countryName.toLowerCase())) {
+    return ""
+  }
+  return zh
+}
+
+export function shortIsp(isp: string, org?: string): string {
+  const raw = String(isp || org || "").trim()
+  if (!raw) return "--"
+  if (/China Telecom|中国电信|Chinanet/i.test(raw)) return "中国电信"
+  if (/China Unicom|中国联通/i.test(raw)) return "中国联通"
+  if (/China Mobile|中国移动/i.test(raw)) return "中国移动"
+  if (/China Broadcasting|中国广电/i.test(raw)) return "中国广电"
+  return raw
+}
+
+export function maskIP(ip: string): string {
+  const text = String(ip || "").trim()
+  if (!text || text === "--") return text
+  if (text.includes(":")) {
+    const parts = text.split(":").filter(Boolean)
+    return parts.length >= 3 ? `${parts[0]}:${parts[1]}:••:${parts[parts.length - 1]}` : text
+  }
+  const parts = text.split(".")
+  return parts.length === 4 ? `${parts[0]}.${parts[1]}.••.${parts[3]}` : text
+}
+
+export function flagEmoji(code: string): string {
+  const cc = (code || "").trim().toUpperCase()
+  if (!/^[A-Z]{2}$/.test(cc)) return ""
+  const base = 0x1f1e6
+  return String.fromCodePoint(base + cc.charCodeAt(0) - 65, base + cc.charCodeAt(1) - 65)
+}
+
+/** 查询 ip-api.com（空参数查真实落地，传 IP 查入口归属） */
+export async function fetchIpApi(ip = "", timeoutMs = 4000): Promise<IpApiInfo | null> {
+  const path = ip ? `/${encodeURIComponent(ip)}` : ""
+  const url = `http://ip-api.com/json${path}?lang=zh-CN&fields=${IPAPI_FIELDS}`
+  try {
+    const res: any = await fetchWithTimeout(
+      url,
+      {
+        allowInsecureRequest: true,
+        headers: { "User-Agent": MOBILE_UA, Accept: "application/json" },
+      },
+      timeoutMs,
     )
-    if (!r.ok) return null
-    const j: any = await r.json().catch(() => null)
-    if (!j || !j.ip) return null
-    let ispName = String(j.asOrganization || "")
-    // IPPure 的 asOrganization 是 ASN 注册名，经常是「Private Customer」这种空壳，
-    // 换个接口取真实 ISP 名
-    if (!ispName || /^(private customer|n\/?a|unknown|none)$/i.test(ispName.trim())) {
-      try {
-        const r2: any = await fetchWithTimeout(
-          `http://ip-api.com/json/${encodeURIComponent(String(j.ip))}?fields=isp,org,as`,
-          { allowInsecureRequest: true },
-          4000,
-        )
-        if (r2.ok) {
-          const j2: any = await r2.json().catch(() => null)
-          const alt = String(j2?.isp || j2?.org || "").trim()
-          if (alt) ispName = alt
-        }
-      } catch {}
-    }
+    if (!res || !res.ok) return null
+    const d: any = await res.json().catch(() => null)
+    if (!d || d.status !== "success" || !d.query) return null
+    let cc = String(d.countryCode || "").trim().toUpperCase()
+    const countryStr = String(d.country || "").trim()
+    if (countryStr.includes("台湾") && cc === "CN") cc = "TW"
     return {
-      query: String(j.ip),
-      country: String(j.country || ""),
-      countryCode: String(j.countryCode || ""),
-      regionName: "",
-      city: String(j.city || ""),
-      isp: ispName,
-      org: ispName,
-      as: j.asn ? `AS${j.asn}` : "",
-      status: "success",
-      isResidential: typeof j.isResidential === "boolean" ? j.isResidential : undefined,
-      isBroadcast: typeof j.isBroadcast === "boolean" ? j.isBroadcast : undefined,
-      fraudScore: typeof j.fraudScore === "number" ? j.fraudScore : undefined,
+      ip: String(d.query).trim(),
+      country: countryStr,
+      countryCode: cc,
+      regionName: String(d.regionName || "").trim(),
+      city: String(d.city || "").trim(),
+      isp: String(d.isp || d.org || "").trim(),
+      org: String(d.org || d.isp || "").trim(),
+      asn: extractASN(String(d.as || "")),
+      hosting: Boolean(d.hosting),
+      proxy: Boolean(d.proxy),
+      mobile: Boolean(d.mobile),
     }
   } catch {
     return null
   }
 }
 
-export async function fetchIPInfo(): Promise<IPInfo | null> {
-  // 先用 IPPure；拿不到再退回 ip-api
-  const pure = await fetchIppure()
-  if (pure) return pure
+/** 用 speedtest.cn 查询国内本机或国内入口 IP 精准归属 */
+export async function fetchSpeedtestIp(ip = "", timeoutMs = 2600): Promise<DirectInfo | null> {
+  const url = ip ? `${SPEEDTEST_IP_URL}?ip=${encodeURIComponent(ip)}` : SPEEDTEST_IP_URL
   try {
-    const response: any = await fetchWithTimeout(API_URL, { allowInsecureRequest: true }, 8000);
-    return await response.json();
-  } catch (error) {
-    console.error("获取 IP 数据失败：", error);
-    return null;
+    const res: any = await fetchWithTimeout(
+      url,
+      { headers: { "User-Agent": MOBILE_UA, Accept: "application/json" } },
+      timeoutMs,
+    )
+    if (!res || !res.ok) return null
+    const json: any = await res.json().catch(() => null)
+    const data = json && json.data
+    if (!data || (!ip && !data.ip)) return null
+    const cc = String(data.countryCode || "CN").trim().toUpperCase()
+    const prov = cleanCnPart(data.province || "")
+    const city = cleanCnPart(data.city || "")
+    const parts = [prov, city && city !== prov ? city : ""].filter(Boolean)
+    return {
+      ip: ip || String(data.ip).trim(),
+      countryCode: cc,
+      place: parts.join(" ") || shortCountry(cc, data.country),
+      isp: normalizeCnIsp(data.operator || data.isp || ""),
+    }
+  } catch {
+    return null
   }
 }
 
-/**
- * 获取国内出口 IP（用于对比检测分流代理/旁路由）
- * 只用境内探针，境内探针全挂时返回 null，不再拿 ipify 这种全球接口凑数
- */
-export async function fetchChinaIP(): Promise<string | null> {
-  for (const apiUrl of CHINA_IP_APIS) {
-    try {
-      const response: any = await fetchWithTimeout(apiUrl, {}, 2500);
-      if (!response.ok) continue;
-
-      const text = await response.text().catch(() => "");
-      let ip: string | null = null;
-      try {
-        const data = JSON.parse(text);
-        ip = data.ip || data.query || data.origin || null;
-      } catch {
-        const ipMatch = text.match(/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}/);
-        if (ipMatch) ip = ipMatch[0];
+/** 国内直连 IPv4：优先纯 IPv4 的 myip4.ipip.net/json，失败降级 speedtest.cn */
+export async function fetchDirectInfo(): Promise<DirectInfo | null> {
+  try {
+    const res: any = await fetchWithTimeout(
+      DIRECT_URL,
+      { headers: { Accept: "application/json" } },
+      2800,
+    )
+    if (res && res.ok) {
+      const json: any = await res.json().catch(() => null)
+      const data = json && json.data
+      if (data && data.ip) {
+        const loc = Array.isArray(data.location) ? data.location : []
+        const country = String(loc[0] || "").trim()
+        const prov = cleanCnPart(String(loc[1] || ""))
+        const city = cleanCnPart(String(loc[2] || ""))
+        const rawIsp = String(loc[4] || loc[3] || "").trim()
+        const cc = country === "中国" || !country ? "CN" : ""
+        const parts = [prov, city && city !== prov ? city : ""].filter(Boolean)
+        return {
+          ip: String(data.ip).trim(),
+          countryCode: cc,
+          place: parts.join(" ") || country,
+          isp: normalizeCnIsp(rawIsp),
+        }
       }
+    }
+  } catch {}
+  return await fetchSpeedtestIp("", 2600)
+}
 
-      if (ip && !isPrivateIP(ip)) {
-        console.log(`[IP检测] 国内探针: ${ip} (${apiUrl})`);
-        return ip;
-      }
-    } catch (error) {
-      continue;
+/** 查询 IPPure 纯净度 */
+export async function fetchIppure(timeoutMs = 3800): Promise<IpPureInfo> {
+  try {
+    const res: any = await fetchWithTimeout(
+      IPPURE_URL,
+      { headers: { "User-Agent": MOBILE_UA, Accept: "application/json" } },
+      timeoutMs,
+    )
+    if (!res) return emptyIppureError("连接失败")
+    if (res.status === 429) return emptyIppureError("请求频繁")
+    if (res.status === 403) return emptyIppureError("请求被拒")
+    if (!res.ok) return emptyIppureError(`HTTP ${res.status}`)
+
+    const data: any = await res.json().catch(() => null)
+    if (!data || !data.ip) return emptyIppureError("无返回数据")
+
+    const ip = String(data.ip).trim()
+    const rawScore = data.fraudScore
+    const numScore =
+      rawScore !== null && rawScore !== undefined && rawScore !== "" && Number.isFinite(Number(rawScore))
+        ? Math.min(100, Math.max(0, Number(rawScore)))
+        : null
+    const band =
+      numScore === null
+        ? null
+        : IPPURE_BANDS.find((b) => Math.round(numScore) <= b.max) ||
+          IPPURE_BANDS[IPPURE_BANDS.length - 1]
+    const asnNum = Number(data.asn) > 0 ? Number(data.asn) : 0
+    return {
+      ip,
+      isV6: ip.includes(":"),
+      score: numScore,
+      bandName: band ? band.name : "",
+      bandLevel: band ? band.level : "muted",
+      asnNum,
+      asn: asnNum > 0 ? `AS${asnNum}` : "",
+      org: String(data.asOrganization || "").trim(),
+      country: String(data.country || "").trim(),
+      countryCode: String(data.countryCode || "").trim().toUpperCase(),
+      city: String(data.city || data.region || "").trim(),
+      residential: typeof data.isResidential === "boolean" ? data.isResidential : null,
+      broadcast: typeof data.isBroadcast === "boolean" ? data.isBroadcast : null,
+    }
+  } catch (e: any) {
+    const msg = String(e?.message || e || "")
+    return emptyIppureError(/timeout/i.test(msg) ? "超时" : "连接失败")
+  }
+}
+
+function emptyIppureError(error: string): IpPureInfo {
+  return {
+    ip: "",
+    isV6: false,
+    score: null,
+    bandName: "",
+    bandLevel: "muted",
+    asnNum: 0,
+    asn: "",
+    org: "",
+    country: "",
+    countryCode: "",
+    city: "",
+    residential: null,
+    broadcast: null,
+    error,
+  }
+}
+
+function cleanHolderName(holder: string): string {
+  const text = String(holder || "").replace(/\s+/g, " ").trim()
+  if (!text) return ""
+  const dash = text.indexOf(" - ")
+  if (dash > 0) return text.slice(dash + 3).trim()
+  const parts = text.match(/^([A-Z0-9][A-Z0-9_-]*) (.+)$/)
+  const rest = parts ? parts[2] : ""
+  const name =
+    rest && (/[a-z]/.test(rest) || rest.toUpperCase().includes(parts![1])) ? rest : text
+  return /\d\s*,|^No\.?\s*\d/i.test(name) ? "" : name
+}
+
+/** RIPEstat ASN 持有者查询（30 天缓存，解决 IPPure 返回 Private Customer） */
+export async function fetchAsHolder(asnNum: number): Promise<string> {
+  if (!(asnNum > 0)) return ""
+  const key = `ippure_as_holder_${asnNum}`
+  const now = Date.now()
+  const cached = readJsonStore(key)
+  const known = cached && typeof cached === "object" ? String(cached.name || "") : ""
+  if (cached && now - Number(cached.ts || 0) < (cached.failed ? ASN_RETRY : ASN_TTL)) {
+    return known
+  }
+  try {
+    const res: any = await fetchWithTimeout(
+      ASN_URL + asnNum,
+      { headers: { Accept: "application/json" } },
+      2200,
+    )
+    const holder = res && res.ok ? (await res.json().catch(() => null))?.data : null
+    if (!holder) {
+      writeJsonStore(key, { name: known, ts: now, failed: true })
+      return known
+    }
+    const name = cleanHolderName(holder.holder || "")
+    writeJsonStore(key, { name, ts: now })
+    return name
+  } catch {
+    writeJsonStore(key, { name: known, ts: now, failed: true })
+    return known
+  }
+}
+
+/** ipapi.is 按指定 IP 补查（Authorization: Bearer，同 IP 缓存 10 分钟） */
+export async function fetchIpapiIs(
+  ip: string,
+  apiKey: string,
+  skipCache = false,
+): Promise<IpapiIsInfo | null> {
+  const key = String(apiKey || "").trim()
+  if (!ip || !key) return null
+
+  const now = Date.now()
+  if (!skipCache) {
+    const cached = readJsonStore(IPAPI_IS_CACHE_KEY, IPAPI_IS_CACHE_FILE)
+    if (cached && cached.ip === ip && cached.data && now - Number(cached.ts || 0) < IPAPI_IS_TTL) {
+      return cached.data as IpapiIsInfo
     }
   }
 
-  console.log("[IP检测] 国内探针不可用，改用出口位置判断");
-  return null;
-}
+  try {
+    const res: any = await fetchWithTimeout(
+      `${IPAPI_IS_URL}${encodeURIComponent(ip)}`,
+      {
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${key}`,
+        },
+      },
+      3800,
+    )
+    if (!res) return emptyIpapiError(ip, "连接失败")
+    if (res.status === 401 || res.status === 403) return emptyIpapiError(ip, "Key 无效")
+    if (res.status === 429) return emptyIpapiError(ip, "额度已满")
+    if (!res.ok) return emptyIpapiError(ip, `HTTP ${res.status}`)
 
-const COUNTRY_ZH: Record<string, string> = {
-  HK: "香港", TW: "台湾", MO: "澳门", SG: "新加坡", JP: "日本", KR: "韩国",
-  US: "美国", GB: "英国", DE: "德国", NL: "荷兰", FR: "法国", RU: "俄罗斯",
-  CA: "加拿大", AU: "澳洲", IN: "印度", TH: "泰国", MY: "马来西亚", VN: "越南",
-  PH: "菲律宾", ID: "印尼", TR: "土耳其", BR: "巴西", AE: "阿联酋",
-}
+    const data: any = await res.json().catch(() => null)
+    if (!data || typeof data !== "object") return emptyIpapiError(ip, "无返回数据")
+    if (data.error) return emptyIpapiError(ip, String(data.error).slice(0, 28))
+    if (typeof data.is_datacenter === "undefined" && typeof data.is_vpn === "undefined") {
+      return emptyIpapiError(ip, "Key 未生效")
+    }
 
-/** 国家名简称：IPPure 会返回 "Hong Kong SAR China" 这种全称，卡片放不下 */
-export function shortCountry(info: IPInfo): string {
-  const code = (info.countryCode || "").toUpperCase()
-  if (COUNTRY_ZH[code]) return COUNTRY_ZH[code]
-  const c = (info.country || "").trim()
-  if (!c) return code || "--"
-  return c.length > 12 ? c.slice(0, 12) : c
-}
-
-/** 常见地区中英对照：IPPure 只给英文地名，卡片上直接显示英文很割裂 */
-const CITY_ZH: Record<string, string> = {
-  // 香港
-  "kwai chung": "葵涌", "tseung kwan o": "将军澳", "jordan": "佐敦", "central": "中环",
-  "tsim sha tsui": "尖沙咀", "mong kok": "旺角", "causeway bay": "铜锣湾", "wan chai": "湾仔",
-  "sha tin": "沙田", "kowloon": "九龙", "hong kong": "香港", "aberdeen": "香港仔",
-  "yau ma tei": "油麻地", "sham shui po": "深水埗", "kwun tong": "观塘", "tai po": "大埔",
-  "tsuen wan": "荃湾", "tuen mun": "屯门", "yuen long": "元朗", "fanling": "粉岭",
-  "sheung shui": "上水", "sai kung": "西贡", "wong tai sin": "黄大仙", "to kwa wan": "土瓜湾",
-  "north point": "北角", "quarry bay": "鲗鱼涌", "chai wan": "柴湾", "sha tau kok": "沙头角",
-  // 台湾
-  "taipei": "台北", "taipei city": "台北", "new taipei": "新北", "taoyuan": "桃园",
-  "taichung": "台中", "tainan": "台南", "kaohsiung": "高雄", "hsinchu": "新竹",
-  "keelung": "基隆", "chiayi": "嘉义", "changhua": "彰化", "hualien": "花莲",
-  "taitung": "台东", "pingtung": "屏东", "yilan": "宜兰", "miaoli": "苗栗",
-  "yunlin": "云林", "nantou": "南投", "penghu": "澎湖", "banqiao": "板桥",
-  "zhonghe": "中和", "xinzhuang": "新庄", "sanchong": "三重", "neihu": "内湖",
-  "xinyi": "信义", "songshan": "松山", "datong": "大同", "zhubei": "竹北",
-  // 日本
-  "tokyo": "东京", "osaka": "大阪", "nagoya": "名古屋", "yokohama": "横滨",
-  "fukuoka": "福冈", "sapporo": "札幌", "kyoto": "京都", "kobe": "神户",
-  "chiba": "千叶", "saitama": "埼玉", "kawasaki": "川崎", "sendai": "仙台",
-  "hiroshima": "广岛", "naha": "那霸", "shinjuku": "新宿", "shibuya": "涩谷",
-  "minato": "港区", "chiyoda": "千代田", "setagaya": "世田谷", "nerima": "练马",
-  "shinagawa": "品川", "toshima": "丰岛", "sumida": "墨田", "ota": "大田",
-  // 新加坡
-  "singapore": "新加坡", "jurong": "裕廊", "woodlands": "兀兰", "tampines": "淡滨尼",
-  "changi": "樟宜", "bedok": "勿洛", "queenstown": "女皇镇", "novena": "诺维娜",
-  // 美国
-  "los angeles": "洛杉矶", "san jose": "圣何塞", "san francisco": "旧金山",
-  "new york": "纽约", "seattle": "西雅图", "chicago": "芝加哥", "dallas": "达拉斯",
-  "miami": "迈阿密", "ashburn": "阿什本", "phoenix": "凤凰城", "atlanta": "亚特兰大",
-  "denver": "丹佛", "portland": "波特兰", "san diego": "圣迭戈", "houston": "休斯顿",
-  "boston": "波士顿", "washington": "华盛顿", "las vegas": "拉斯维加斯",
-  "fremont": "弗里蒙特", "sunnyvale": "森尼韦尔", "santa clara": "圣克拉拉",
-  "reston": "雷斯顿", "secaucus": "锡考克斯", "newark": "纽瓦克", "buffalo": "布法罗",
-  "salt lake city": "盐湖城", "kansas city": "堪萨斯城", "st. louis": "圣路易斯",
-  "san antonio": "圣安东尼奥", "austin": "奥斯汀", "philadelphia": "费城",
-  "detroit": "底特律", "minneapolis": "明尼阿波利斯", "charlotte": "夏洛特",
-  // 韩国
-  "seoul": "首尔", "busan": "釜山", "incheon": "仁川", "daegu": "大邱",
-  "daejeon": "大田", "gwangju": "光州", "suwon": "水原", "ulsan": "蔚山",
-  "goyang": "高阳", "seongnam": "城南", "bucheon": "富川", "cheongju": "清州",
-}
-
-/** 城市名中文化：命中映射就换中文，否则保持原样 */
-export function shortCity(info: IPInfo): string {
-  const raw = (info.city || "").trim()
-  if (!raw) return ""
-  const zh = CITY_ZH[raw.toLowerCase()]
-  return zh || raw
-}
-
-/** ISP 简称：卡片上放全名太长，常见品牌直接归一化 */
-export function shortIsp(info: IPInfo): string {
-  const raw = (info.isp || info.org || "").trim()
-  if (!raw) return "--"
-  if (/HKT|PCCW|Netvigator/i.test(raw)) return "HKT"
-  if (/China Telecom|中国电信/i.test(raw)) return "电信"
-  if (/China Unicom|中国联通/i.test(raw)) return "联通"
-  if (/China Mobile|中国移动/i.test(raw)) return "移动"
-  if (/China Broadcasting|中国广电|广电网络/i.test(raw)) return "广电"
-  const t = raw.split(/[(（,，]/)[0].trim()
-  return t.length > 20 ? t.slice(0, 20) + "…" : t
-}
-
-export function calculateRiskValue(ipInfo: IPInfo, chinaIP: string | null = null) {
-  let riskValue = 0;
-
-  const vpnStatus = detectVPNStatus(ipInfo, chinaIP);
-  const ispAnalysis = analyzeISP(ipInfo.isp, ipInfo.org);
-
-  if (vpnStatus.isVPN || vpnStatus.isProxy) {
-    riskValue += vpnStatus.confidence * 0.5;
+    const company = data.company && typeof data.company === "object" ? data.company : null
+    const asnObj = data.asn && typeof data.asn === "object" ? data.asn : null
+    const parsed: IpapiIsInfo = {
+      ip: String(data.ip || ip).trim(),
+      isDatacenter: Boolean(data.is_datacenter),
+      isVpn: Boolean(data.is_vpn),
+      isProxy: Boolean(data.is_proxy),
+      isTor: Boolean(data.is_tor),
+      isAbuser: Boolean(data.is_abuser),
+      isMobile: Boolean(data.is_mobile),
+      companyType: company?.type ? String(company.type).toLowerCase() : "",
+      asnType: asnObj?.type ? String(asnObj.type).toLowerCase() : "",
+      companyScore: company?.abuser_score ? String(company.abuser_score) : "",
+      asnScore: asnObj?.abuser_score ? String(asnObj.abuser_score) : "",
+      org: String(company?.name || asnObj?.org || "").trim(),
+      asn: asnObj && Number(asnObj.asn) > 0 ? `AS${Number(asnObj.asn)}` : "",
+    }
+    writeJsonStore(IPAPI_IS_CACHE_KEY, { ip, ts: now, data: parsed }, IPAPI_IS_CACHE_FILE)
+    return parsed
+  } catch (e: any) {
+    const msg = String(e?.message || e || "")
+    return emptyIpapiError(ip, /timeout/i.test(msg) ? "超时" : "连接失败")
   }
-  if (ispAnalysis.isDataCenter) riskValue += 20;
-  if (ispAnalysis.isHomeBroadband) riskValue -= 15;
-  if (RISK_KEYWORDS.highRiskCountries.some(kw => (ipInfo.country || "").includes(kw))) riskValue += 25;
+}
 
-  riskValue = Math.max(0, Math.min(100, riskValue));
+function emptyIpapiError(ip: string, error: string): IpapiIsInfo {
+  return {
+    ip,
+    isDatacenter: false,
+    isVpn: false,
+    isProxy: false,
+    isTor: false,
+    isAbuser: false,
+    isMobile: false,
+    companyType: "",
+    asnType: "",
+    companyScore: "",
+    asnScore: "",
+    org: "",
+    asn: "",
+    error,
+  }
+}
 
-  let vpnStatusText = "未连接";
-  let vpnColorKey: "safe" | "warning" | "secondary" = "secondary";
-  if (vpnStatus.isVPN || vpnStatus.isProxy) {
-    vpnStatusText = vpnStatus.proxyType || "已连接";
-    vpnColorKey = vpnStatus.isVPN ? "safe" : "warning";
+function parseIpapiRisk(scoreText: string) {
+  const m = String(scoreText || "").match(/\((Very Low|Low|Elevated|High|Very High)\)/i)
+  if (!m) return null
+  return IPAPI_RISK_LEVELS[m[1].toLowerCase()] || null
+}
+
+export function resolveIpapiSummary(item: IpapiIsInfo): {
+  label: string
+  level: PurityLevel
+  lineType: string
+  originTag: string
+} {
+  const r1 = parseIpapiRisk(item.companyScore)
+  const r2 = parseIpapiRisk(item.asnScore)
+  let best = r1 && r2 ? (r1.rank >= r2.rank ? r1 : r2) : r1 || r2
+  if (!best) {
+    if (item.isTor || item.isAbuser) best = IPAPI_RISK_LEVELS.high
+    else if (item.isVpn || item.isProxy) best = IPAPI_RISK_LEVELS.elevated
+    else best = IPAPI_RISK_LEVELS.low
+  }
+  if ((item.isTor || item.isAbuser) && best.rank < IPAPI_RISK_LEVELS.high.rank) {
+    best = IPAPI_RISK_LEVELS.high
   }
 
-  // IPPure 有权威字段时直接用：isResidential 判机房/家宽，isBroadcast 判广播/原生
   let lineType = ""
-  let origin = ""
-  if (typeof ipInfo.isResidential === "boolean") {
-    lineType = ipInfo.isResidential ? "家宽" : "机房"
+  if (item.isDatacenter || item.companyType === "hosting" || item.asnType === "hosting") {
+    lineType = "机房"
+  } else if (item.isMobile) {
+    lineType = "移动网络"
+  } else {
+    lineType = IPAPI_TYPE_ZH[item.companyType] || IPAPI_TYPE_ZH[item.asnType] || "常规"
   }
-  if (typeof ipInfo.isBroadcast === "boolean") {
-    origin = ipInfo.isBroadcast ? "广播" : "原生"
-  }
-  if (!lineType) {
-    lineType = ispAnalysis.isDataCenter ? "机房" : ispAnalysis.isHomeBroadband ? "家宽" : "未知"
-  }
-  if (!origin) origin = shortIsp(ipInfo)
-  const finalRisk = typeof ipInfo.fraudScore === "number" ? ipInfo.fraudScore : Math.round(riskValue)
+
+  const tags = [
+    item.isTor ? "Tor" : "",
+    item.isVpn ? "VPN" : "",
+    item.isProxy ? "代理" : "",
+    item.isAbuser ? "滥用" : "",
+  ].filter(Boolean)
 
   return {
-    riskValue: Math.round(finalRisk),
-    isHomeBroadband: origin,
-    isNative: lineType,
-    vpnStatus: vpnStatusText,
-    vpnColorKey,
-    vpnConfidence: vpnStatus.confidence,
-    vpnMethod: vpnStatus.method
-  };
+    label: best.name,
+    level: best.level,
+    lineType,
+    originTag: tags.length > 0 ? tags.join("·") : "ipapi.is",
+  }
+}
+
+function hasVpnInterface(): boolean {
+  try {
+    const interfaces = Device.networkInterfaces()
+    const keywords = ["utun", "ppp", "ipsec", "tun", "tap", "wireguard", "wg"]
+    for (const [name, addresses] of Object.entries(interfaces || {})) {
+      const lower = name.toLowerCase()
+      if (!keywords.some((kw) => lower.includes(kw))) continue
+      const list = Array.isArray(addresses) ? addresses : []
+      if (list.some((addr: any) => !addr.isInternal && addr.family === "IPv4")) {
+        return true
+      }
+    }
+  } catch {}
+  return false
+}
+
+/** 综合判断代理状态（海外出口 / 国内直连对比 / 隧道接口） */
+export function detectVpnState(
+  landingIp: string,
+  countryCode: string,
+  directIp: string,
+): { vpnOn: boolean; vpnStatus: string } {
+  const overseas = !!countryCode && countryCode.toUpperCase() !== "CN"
+  const split = !!directIp && !!landingIp && directIp !== landingIp
+  const hasTun = hasVpnInterface()
+
+  if (split) return { vpnOn: true, vpnStatus: "分流代理" }
+  if (overseas) {
+    return { vpnOn: true, vpnStatus: directIp ? "全局代理" : hasTun ? "VPN 已连接" : "代理" }
+  }
+  if (hasTun) return { vpnOn: true, vpnStatus: "VPN 已连接" }
+  return { vpnOn: false, vpnStatus: "直连" }
 }

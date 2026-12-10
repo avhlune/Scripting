@@ -8,23 +8,27 @@ import {
 import {
   getSubData,
   refreshSubData,
+  hasSubConfigured,
   getIpData,
   refreshIpData,
   getMagpieData,
   refreshMagpieData,
   getMagpieWorkBuddyData,
   refreshMagpieWorkBuddyData,
+  hasMagpieConfigured,
 } from "./data"
 
-// ── 刷新节奏（发热/耗电主要取决于这里）────────────────────────────
-// 系统 timeline 自动刷新间隔。iOS 只是「不早于」这个时间才可能唤醒，实际往往更晚。
-// 想更省电就调大（如 60），想更实时就调小（如 10，但会明显增加后台网络活动）。
+// ── 刷新节奏与超时保护 ───────────────────────────────────────────
+// 系统 timeline 自动刷新间隔（分钟）；iOS 按系统调度策略执行。
 const REFRESH_INTERVAL_MINUTES = 30
 
-// 数据新鲜度阈值：缓存比这个新就直接用缓存，不再打网络。
-// 主要为了防「多个小组件实例各刷一遍」以及系统短时间内重复唤醒导致的重复请求。
-// 必须小于 REFRESH_INTERVAL_MINUTES，否则会永远用缓存。
-const FRESH_TTL_MS = 10 * 60 * 1000
+// 数据新鲜度阈值（5 分钟）：系统后台自动唤醒时，缓存未过期直接渲染，
+// 零网络等待，避免多实例并发或弱网触发超时。手动点刷新按钮走 AppIntent，不受此限制。
+const FRESH_TTL_MS = 5 * 60 * 1000
+
+// 小组件网络刷新硬截止（7 秒）：远低于 Scripting/WidgetKit 渲染超时上限，
+// 到点立即回退缓存视图并清理定时器，杜绝 "timed out waiting for a view"。
+const DEADLINE_MS = 7000
 
 /** 把用户填的参数（可能是中文名 / 别名 / JSON）归一化成看板 id */
 function normalizeParam(raw: string): string {
@@ -45,100 +49,159 @@ function normalizeParam(raw: string): string {
   return ""
 }
 
-/**
- * 桌面小组件渲染：
- * 参数为空时，中号/大号默认 Magpie 用量，小号默认 WorkBuddy 账号池。
- */
-export function getWidgetView(paramOverride?: string, familyOverride?: string) {
-  let p = paramOverride !== undefined
-    ? normalizeParam(paramOverride)
-    : normalizeParam(Widget.parameter)
-
-  // 未指定参数时，读取 App 里「点击预览」记下的看板 id
-  if (!p) {
+function readPreviewActiveId(): string {
+  try {
     const activePath = FileManager.appGroupDocumentsDirectory + "/dashboard_kit_preview_active.txt"
     if (FileManager.existsSync(activePath)) {
-      try {
-        p = normalizeParam(FileManager.readAsStringSync(activePath) || "")
-      } catch {}
+      const id = normalizeParam(FileManager.readAsStringSync(activePath) || "")
+      if (id) return id
     }
-  }
-  if (!p) {
-    p = normalizeParam(
+  } catch {}
+  try {
+    return normalizeParam(
       Storage.get<string>("dashboard_kit_preview_active_id", { shared: true }) ||
         Storage.get<string>("dashboard_kit_preview_active_id") ||
-        ""
+        "",
     )
+  } catch {
+    return ""
   }
+}
 
-  const family = familyOverride || Widget.family
+function resolveTargetCard(paramOverride?: string, familyOverride?: string): {
+  id: string
+  family: string
+} {
+  const family = familyOverride || (Widget as any).family || "systemSmall"
+  let p =
+    paramOverride !== undefined
+      ? normalizeParam(paramOverride)
+      : normalizeParam(Widget.parameter)
 
-  if (p === "calendar") return <CalendarCard />
-  if (p === "sub") return <SubCard data={getSubData()} />
-  if (p === "ip") return <IpCard data={getIpData()} />
-  if (p === "workbuddy") return <MetricBalanceCard data={getMagpieWorkBuddyData()} />
-  if (p === "magpie") return <MetricBalanceCard data={getMagpieData()} />
-
-  // 兜底：中号/大号给 Magpie 用量，小号给 WorkBuddy 账号池
-  if (family === "systemMedium" || family === "systemLarge") {
-    return <MetricBalanceCard data={getMagpieData()} />
+  if (!p) p = readPreviewActiveId()
+  if (!p) {
+    p = family === "systemMedium" || family === "systemLarge" ? "magpie" : "workbuddy"
   }
-  return <MetricBalanceCard data={getMagpieWorkBuddyData()} />
+  return { id: p, family }
+}
+
+function isFreshTimestamp(iso?: string): boolean {
+  if (!iso) return false
+  const t = Date.parse(iso)
+  return Number.isFinite(t) && Date.now() - t < FRESH_TTL_MS
+}
+
+function withDeadline<T>(job: Promise<T>, ms = DEADLINE_MS): Promise<T | null> {
+  let timer: any = null
+  return Promise.race([
+    job.catch(() => null),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), ms)
+    }),
+  ]).finally(() => {
+    if (timer !== null) clearTimeout(timer)
+  })
+}
+
+/** 桌面小组件渲染（纯同步读取缓存） */
+export function getWidgetView(paramOverride?: string, familyOverride?: string) {
+  const { id, family } = resolveTargetCard(paramOverride, familyOverride)
+  if (id === "calendar") return <CalendarCard />
+  if (id === "sub") return <SubCard data={getSubData()} />
+  if (id === "ip") return <IpCard data={getIpData()} family={family} />
+  if (id === "workbuddy") return <MetricBalanceCard data={getMagpieWorkBuddyData()} />
+  return <MetricBalanceCard data={getMagpieData()} />
 }
 
 export default function DefaultWidget() {
   return getWidgetView()
 }
 
-async function main() {
-  // 小组件唤醒执行时，后台轻量刷新一次当前卡片的数据
-  let freshData: any = null
-  let freshSub: any = null
-  let freshIp: any = null
-  // 小组执行有 30 秒硬时限，超时就不会有 view（"timed out waiting for a view"）。
-  // 这里给刷新整体套一个 deadline：到点直接用缓存渲染，保证一定有 view。
-  const DEADLINE_MS = 16000
-  const withDeadline = <T,>(job: Promise<T>): Promise<T | null> =>
-    Promise.race([
-      job,
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), DEADLINE_MS)),
-    ])
-
-  try {
-    let p = normalizeParam(Widget.parameter)
-    if (!p) {
-      // 参数为空 = 用的默认卡片，刷新目标必须和 getWidgetView 的默认一致
-      p = Widget.family === "systemMedium" || Widget.family === "systemLarge" ? "magpie" : "workbuddy"
-    }
-    if (p === "sub") {
-      freshSub = await withDeadline(refreshSubData().catch(() => null))
-    } else if (p === "ip") {
-      freshIp = await withDeadline(refreshIpData().catch(() => null))
-    } else if (p === "workbuddy") {
-      freshData = await withDeadline(refreshMagpieWorkBuddyData().catch(() => null))
-    } else if (p === "magpie") {
-      await withDeadline(refreshMagpieData().catch(() => null))
-    }
-  } catch {}
-
-  // 关键：刷新成功后直接用返回值渲染。缓存写入在某些沙盒里会失败，
-  // 但小组件自己刚拿到的数据不需要经过缓存。
-  const view =
-    freshIp && freshIp.ok
-      ? <IpCard data={freshIp} />
-      : freshData && freshData.mainValue && freshData.mainValue !== "--"
-      ? <MetricBalanceCard data={freshData} />
-      : freshSub && freshSub.ok
-        ? <SubCard data={freshSub} />
-        : getWidgetView()
-
-  // 设置系统 timeline 自动刷新（policy: "after"）
-  Widget.present(view, {
-    policy: "after",
+function nextTimelineOpt() {
+  return {
+    policy: "after" as const,
     date: new Date(Date.now() + REFRESH_INTERVAL_MINUTES * 60 * 1000),
-  })
+  }
 }
 
-main().catch((e) => {
-  console.log("Widget render error:", e)
-})
+async function main() {
+  let presented = false
+  try {
+    const { id, family } = resolveTargetCard()
+
+    // 1. 纯本地卡片直接呈现，不走任何异步逻辑
+    if (id === "calendar") {
+      Widget.present(<CalendarCard />, nextTimelineOpt())
+      presented = true
+      return
+    }
+
+    // 2. 缓存仍在 5 分钟新鲜期内：零网络等待直接呈现，彻底避免唤醒超时
+    if (id === "ip") {
+      const cached = getIpData()
+      if (cached.ok && isFreshTimestamp(cached.updatedAt)) {
+        Widget.present(<IpCard data={cached} family={family} />, nextTimelineOpt())
+        presented = true
+        return
+      }
+      const fresh = await withDeadline(refreshIpData())
+      Widget.present(<IpCard data={fresh && fresh.ok ? fresh : cached} family={family} />, nextTimelineOpt())
+      presented = true
+      return
+    }
+
+    if (id === "sub") {
+      const cached = getSubData()
+      if (!hasSubConfigured() || (cached.ok && isFreshTimestamp(cached.updatedAt))) {
+        Widget.present(<SubCard data={cached} />, nextTimelineOpt())
+        presented = true
+        return
+      }
+      const fresh = await withDeadline(refreshSubData())
+      Widget.present(<SubCard data={fresh && fresh.ok ? fresh : cached} />, nextTimelineOpt())
+      presented = true
+      return
+    }
+
+    if (id === "workbuddy") {
+      const cached = getMagpieWorkBuddyData()
+      const usable = cached.statusText === "在线" && cached.mainValue !== "--"
+      if (!hasMagpieConfigured() || (usable && isFreshTimestamp(cached.updatedAt))) {
+        Widget.present(<MetricBalanceCard data={cached} />, nextTimelineOpt())
+        presented = true
+        return
+      }
+      const fresh = await withDeadline(refreshMagpieWorkBuddyData())
+      const picked = fresh && fresh.mainValue && fresh.mainValue !== "--" ? fresh : cached
+      Widget.present(<MetricBalanceCard data={picked} />, nextTimelineOpt())
+      presented = true
+      return
+    }
+
+    // magpie
+    const cached = getMagpieData()
+    const usable = cached.statusText === "在线" && cached.mainValue !== "--"
+    if (!hasMagpieConfigured() || (usable && isFreshTimestamp(cached.updatedAt))) {
+      Widget.present(<MetricBalanceCard data={cached} />, nextTimelineOpt())
+      presented = true
+      return
+    }
+    const fresh = await withDeadline(refreshMagpieData())
+    const picked = fresh && fresh.mainValue && fresh.mainValue !== "--" ? fresh : cached
+    Widget.present(<MetricBalanceCard data={picked} />, nextTimelineOpt())
+    presented = true
+  } catch (e) {
+    console.log("Widget render error:", e)
+  } finally {
+    // 兜底保障：无论前面发生什么异常，都必须同步交出一个 View
+    if (!presented) {
+      try {
+        Widget.present(getWidgetView(), nextTimelineOpt())
+      } catch {
+        Widget.present(<CalendarCard />, nextTimelineOpt())
+      }
+    }
+  }
+}
+
+main()

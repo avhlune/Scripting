@@ -20,9 +20,9 @@ import {
   IpCardData,
   SubCardData,
 } from "./types"
-import { flagEmoji } from "./ipcard"
+import { flagEmoji, getIpSettings } from "./ipcard"
+import { maskIP } from "./ipinfo"
 import { fmtGB } from "./sub"
-import { fmtRate, fmtSize } from "./surge"
 import { buildCalendar, type CalendarData, type DayCell } from "./calendar"
 
 // ── 品牌图标渲染（支持 SVG、UIImage、本地图片、SF Symbol）──
@@ -371,23 +371,288 @@ export function MetricBalanceCard({ data }: { data: MetricBalanceData }) {
 }
 
 // ═════════════════════════════════════════════════════════════════
-// IP 检测卡片（集成自 ip-check）：出口 IP / 归属 / VPN / 风险
+// IP 检测卡片（对齐 NetworkInfo.sgmodule，支持小号 / 中号尺寸）
 // ═════════════════════════════════════════════════════════════════
-export function IpCard({ data }: { data: IpCardData }) {
+function purityColor(level: IpCardData["purityLevel"]) {
+  if (level === "safe") return THEME.green
+  if (level === "warn") return THEME.yellow
+  if (level === "orange") return THEME.orange
+  if (level === "danger") return THEME.red
+  return THEME.dim
+}
+
+function formatOrgAsn(isp: string, asn: string): string {
+  const o = (isp || "").trim()
+  const a = (asn || "").trim()
+  if (o && a) return o.toUpperCase().includes(a.toUpperCase()) ? o : `${o} (${a})`
+  return o || a || "--"
+}
+
+export function IpCard({ data, family }: { data: IpCardData; family?: string }) {
+  const widgetFamily = family || (Widget as any).family || "systemSmall"
+  const wide = widgetFamily === "systemMedium" || widgetFamily === "systemLarge"
+  const { markIP } = getIpSettings()
+  const fmtIp = (ip: string) => (markIP ? maskIP(ip) : ip)
+
   const vpnColor = data.vpnOn ? THEME.green : THEME.dim
-  const riskColor =
-    data.riskValue > 60 ? THEME.red : data.riskValue >= 20 ? THEME.yellow : THEME.green
+  const lineType = data.lineType || data.isNative || "--"
+  const originTag = data.originTag || data.isHomeBroadband || "--"
+  const pLevel: IpCardData["purityLevel"] =
+    data.purityLevel && data.purityLevel !== "muted"
+      ? data.purityLevel
+      : data.riskValue >= 0
+        ? data.riskValue > 70
+          ? "danger"
+          : data.riskValue > 50
+            ? "orange"
+            : data.riskValue > 40
+              ? "warn"
+              : "safe"
+        : "muted"
+  const pColor = purityColor(pLevel)
   const lineColor =
-    data.isNative === "家宽" ? THEME.green : data.isNative === "机房" ? THEME.orange : THEME.dim
-  const originColor =
-    data.isHomeBroadband === "原生"
+    lineType === "家宽"
       ? THEME.green
-      : data.isHomeBroadband === "广播"
+      : lineType === "机房"
+        ? THEME.orange
+        : lineType === "商宽"
+          ? THEME.blue
+          : THEME.dim
+  const originColor =
+    originTag === "原生"
+      ? THEME.green
+      : originTag === "广播" || originTag.includes("VPN") || originTag.includes("代理") || originTag === "出口分流"
         ? THEME.yellow
-        : THEME.dim
+        : originTag.includes("滥用") || originTag.includes("Tor")
+          ? THEME.red
+          : THEME.dim
+
   const flag = flagEmoji(data.countryCode)
   const place = [data.country, data.city].filter(Boolean).join(" · ")
+  const orgAsn = formatOrgAsn(data.isp, data.asn)
+  const fallbackStatus =
+    data.vpnStatus === "已连接"
+      ? "VPN 已连接"
+      : data.vpnStatus === "未连接"
+        ? "VPN 未连接"
+        : data.vpnStatus || "检测中"
+  const topTitle = data.policyName || fallbackStatus
+  const purityText =
+    data.purityLabel && data.purityLabel !== "--"
+      ? data.purityLabel
+      : data.riskValue >= 0
+        ? `${Math.round(data.riskValue)}% 风险`
+        : "未评分"
 
+  // ── 中号 / 大号卡片：左直连(含入口) + 右落地 + 顶栏策略与纯净度 ──
+  if (wide) {
+    const directMeta = [
+      data.directPlace ? `🇨🇳 ${data.directPlace}` : "",
+      data.directIsp,
+    ]
+      .filter(Boolean)
+      .join(" · ")
+    const entranceMeta = [data.entrancePlace, data.entranceIsp].filter(Boolean).join(" · ")
+    const sourceBadge =
+      data.puritySource === "ipapi"
+        ? "ipapi.is"
+        : data.puritySource === "mismatch"
+          ? data.note || "IPPure 出口不同"
+          : data.note
+
+    return (
+      <VStack
+        alignment="leading"
+        spacing={0}
+        padding={{ top: 12, bottom: 11, leading: 15, trailing: 15 }}
+        widgetBackground={THEME.bg}
+      >
+        {/* 顶栏：代理策略名 + 纯净度状态 + 刷新 */}
+        <HStack spacing={6} alignment="center" frame={{ height: 20 }}>
+          <Image
+            systemName={data.policyName ? "shield.lefthalf.filled" : "globe"}
+            font={{ name: "system", size: 12 }}
+            foregroundStyle={vpnColor}
+          />
+          <Text
+            font={12.5}
+            fontWeight="bold"
+            foregroundStyle={data.policyName ? THEME.text : vpnColor}
+            lineLimit={1}
+            minScaleFactor={0.65}
+          >
+            {data.policyName ? `代理策略: ${data.policyName}` : fallbackStatus}
+          </Text>
+          <Spacer minLength={6} />
+          <HStack spacing={4} alignment="center">
+            <Circle fill={pColor} frame={{ width: 6, height: 6 }} />
+            <Text
+              font={10.5}
+              fontWeight="bold"
+              foregroundStyle={pColor}
+              monospacedDigit
+              lineLimit={1}
+              minScaleFactor={0.8}
+            >
+              {purityText}
+            </Text>
+          </HStack>
+          <RefreshButton serviceId="ip" />
+        </HStack>
+
+        <Spacer minLength={7} />
+
+        {/* 主体双栏：左直连/入口，右真实落地 */}
+        <HStack spacing={12} alignment="top" frame={{ maxWidth: "infinity" }}>
+          {/* 左栏：国内直连 + 入口或状态 */}
+          <VStack
+            alignment="leading"
+            spacing={3}
+            frame={{ maxWidth: "infinity", alignment: "leading" }}
+          >
+            <Text font={9.5} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
+              国内直连
+            </Text>
+            <Text
+              font={13.5}
+              fontWeight="bold"
+              monospacedDigit
+              foregroundStyle={THEME.text}
+              lineLimit={1}
+              minScaleFactor={0.6}
+            >
+              {data.directIp ? fmtIp(data.directIp) : "--"}
+            </Text>
+            <Text
+              font={10}
+              foregroundStyle={THEME.muted}
+              lineLimit={1}
+              minScaleFactor={0.65}
+            >
+              {directMeta || "--"}
+            </Text>
+            {data.entranceIp ? (
+              <VStack alignment="leading" spacing={1} padding={{ top: 2 }}>
+                <Text
+                  font={9.5}
+                  foregroundStyle={THEME.blue}
+                  monospacedDigit
+                  lineLimit={1}
+                  minScaleFactor={0.65}
+                >
+                  {`入口 ${fmtIp(data.entranceIp)}`}
+                </Text>
+                {entranceMeta ? (
+                  <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
+                    {entranceMeta}
+                  </Text>
+                ) : null}
+              </VStack>
+            ) : (
+              <VStack alignment="leading" spacing={1} padding={{ top: 2 }}>
+                <Text font={9.5} fontWeight="medium" foregroundStyle={vpnColor} lineLimit={1}>
+                  {`链路 · ${fallbackStatus}`}
+                </Text>
+                {data.ippureMismatchIp ? (
+                  <Text
+                    font={8.5}
+                    foregroundStyle={THEME.yellow}
+                    monospacedDigit
+                    lineLimit={1}
+                    minScaleFactor={0.65}
+                  >
+                    {`IPPure ${fmtIp(data.ippureMismatchIp)}`}
+                  </Text>
+                ) : null}
+              </VStack>
+            )}
+          </VStack>
+
+          {/* 细分隔线 */}
+          <RoundedRectangle
+            fill={THEME.border}
+            cornerRadius={0.5}
+            frame={{ width: 1, height: 68 }}
+          />
+
+          {/* 右栏：真实落地 IP / 位置 / 运营商(ASN) */}
+          <VStack
+            alignment="leading"
+            spacing={3}
+            frame={{ maxWidth: "infinity", alignment: "leading" }}
+          >
+            <Text font={9.5} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
+              代理落地
+            </Text>
+            <Text
+              font={15.5}
+              fontWeight="bold"
+              monospacedDigit
+              foregroundStyle={THEME.text}
+              lineLimit={1}
+              minScaleFactor={0.55}
+            >
+              {fmtIp(data.ip)}
+            </Text>
+            <HStack spacing={4} alignment="center">
+              <Text font={11}>{flag || "📍"}</Text>
+              <Text
+                font={10.5}
+                fontWeight="semibold"
+                foregroundStyle={THEME.text}
+                lineLimit={1}
+                minScaleFactor={0.65}
+              >
+                {place || "--"}
+              </Text>
+            </HStack>
+            <Text
+              font={9.5}
+              foregroundStyle={THEME.muted}
+              lineLimit={1}
+              minScaleFactor={0.6}
+            >
+              {orgAsn}
+            </Text>
+          </VStack>
+        </HStack>
+
+        <Spacer minLength={6} />
+
+        {/* 底栏：属性标签 + 来源提示 + 更新时间 */}
+        <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
+          <Text font={10} fontWeight="bold" foregroundStyle={lineColor} lineLimit={1}>
+            {lineType}
+          </Text>
+          {originTag && originTag !== "--" ? (
+            <>
+              <Text font={10} foregroundStyle={THEME.dim}>·</Text>
+              <Text
+                font={10}
+                fontWeight="bold"
+                foregroundStyle={originColor}
+                lineLimit={1}
+                minScaleFactor={0.75}
+              >
+                {originTag}
+              </Text>
+            </>
+          ) : null}
+          {sourceBadge ? (
+            <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
+              {`(${sourceBadge})`}
+            </Text>
+          ) : null}
+          <Spacer minLength={4} />
+          <Text font={8.5} foregroundStyle={THEME.dim} monospacedDigit lineLimit={1}>
+            {`更新于 ${formatTime(data.updatedAt)}`}
+          </Text>
+        </HStack>
+      </VStack>
+    )
+  }
+
+  // ── 小号卡片：紧凑展示策略名 / 落地 IP / 归属 / 运营商 / 属性与纯净度 ──
   return (
     <VStack
       alignment="leading"
@@ -396,18 +661,28 @@ export function IpCard({ data }: { data: IpCardData }) {
       widgetBackground={THEME.bg}
     >
       {/* 顶栏 */}
-      <HStack spacing={6} alignment="center" frame={{ height: 16 }}>
-        <Image systemName="globe" font={{ name: "system", size: 12 }} foregroundStyle={vpnColor} />
-        <Text font={12} fontWeight="bold" foregroundStyle={vpnColor} lineLimit={1}>
-          {data.vpnStatus === "已连接" ? "VPN 已连接" : data.vpnStatus === "未连接" ? "VPN 未连接" : data.vpnStatus}
+      <HStack spacing={5} alignment="center" frame={{ height: 18 }}>
+        <Image
+          systemName={data.policyName ? "shield.lefthalf.filled" : "globe"}
+          font={{ name: "system", size: 11.5 }}
+          foregroundStyle={vpnColor}
+        />
+        <Text
+          font={11.5}
+          fontWeight="bold"
+          foregroundStyle={data.policyName ? THEME.text : vpnColor}
+          lineLimit={1}
+          minScaleFactor={0.65}
+        >
+          {topTitle}
         </Text>
-        <Spacer />
+        <Spacer minLength={3} />
         <RefreshButton serviceId="ip" />
       </HStack>
 
       <Spacer minLength={5} />
 
-      {/* 出口 IP */}
+      {/* 真实落地 IP */}
       <Text
         font={19}
         fontWeight="bold"
@@ -416,7 +691,7 @@ export function IpCard({ data }: { data: IpCardData }) {
         lineLimit={1}
         minScaleFactor={0.45}
       >
-        {data.ip}
+        {fmtIp(data.ip)}
       </Text>
 
       <Spacer minLength={4} />
@@ -424,34 +699,64 @@ export function IpCard({ data }: { data: IpCardData }) {
       {/* 归属地 */}
       <HStack spacing={4} alignment="center">
         <Text font={12}>{flag || "📍"}</Text>
-        <Text font={11} fontWeight="semibold" foregroundStyle={THEME.text} lineLimit={1} minScaleFactor={0.6}>
+        <Text
+          font={11}
+          fontWeight="semibold"
+          foregroundStyle={THEME.text}
+          lineLimit={1}
+          minScaleFactor={0.6}
+        >
           {place || "--"}
         </Text>
       </HStack>
 
       <Spacer minLength={2} />
 
-      {/* 运营商 */}
+      {/* 运营商 + ASN */}
       <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.55}>
-        {data.isp || "--"}
+        {orgAsn}
       </Text>
 
       <Spacer minLength={5} />
 
-      {/* 底栏：线路类型 + 原生/广播 + 风险 */}
+      {/* 底栏：线路类型 + 来源/标记 + 纯净度 */}
       <HStack spacing={3} alignment="center" frame={{ maxWidth: "infinity" }}>
         <Text font={10} fontWeight="bold" foregroundStyle={lineColor} lineLimit={1}>
-          {data.isNative}
+          {lineType}
         </Text>
-        <Text font={10} foregroundStyle={THEME.dim}>·</Text>
-        <Text font={10} fontWeight="bold" foregroundStyle={originColor} lineLimit={1} minScaleFactor={0.8}>
-          {data.isHomeBroadband}
-        </Text>
-        <Spacer />
-        <Text font={10.5} fontWeight="bold" foregroundStyle={riskColor} monospacedDigit>
-          {`${Math.round(data.riskValue)}%`}
-        </Text>
-        <Text font={8} foregroundStyle={THEME.dim}>风险</Text>
+        {originTag && originTag !== "--" ? (
+          <>
+            <Text font={10} foregroundStyle={THEME.dim}>·</Text>
+            <Text
+              font={10}
+              fontWeight="bold"
+              foregroundStyle={originColor}
+              lineLimit={1}
+              minScaleFactor={0.75}
+            >
+              {originTag}
+            </Text>
+          </>
+        ) : null}
+        <Spacer minLength={2} />
+        {data.puritySource === "ippure" && data.riskValue >= 0 ? (
+          <>
+            <Text font={10.5} fontWeight="bold" foregroundStyle={pColor} monospacedDigit>
+              {`${Math.round(data.riskValue)}%`}
+            </Text>
+            <Text font={8} foregroundStyle={THEME.dim}>风险</Text>
+          </>
+        ) : (
+          <Text
+            font={9.5}
+            fontWeight="bold"
+            foregroundStyle={pColor}
+            lineLimit={1}
+            minScaleFactor={0.75}
+          >
+            {purityText}
+          </Text>
+        )}
       </HStack>
     </VStack>
   )

@@ -1,6 +1,5 @@
 // ============================================================
-// 数据服务层：这里只做公共工具 + 各卡片模块的统一出口
-// 具体数据抓取分别在各模块文件里（surge / sub / ipcard / magpie / calendar）
+// 数据服务层：公共工具 + 各卡片模块的统一出口
 // ============================================================
 
 /** 规范化 URL 地址：没写协议补 http://，去掉结尾斜杠 */
@@ -11,15 +10,18 @@ export function normalizeUrl(raw: string): string {
   return s.replace(/\/+$/, "")
 }
 
-// 转发 Surge API 配置（只给 IP 卡片查入口用，没有独立看板）
+// 转发 Surge API 配置（给 IP 卡片查最终策略名与入口 IP）
 export {
   SURGE_ENDPOINT_KEY,
   SURGE_KEY_KEY,
   getSurgeSettings,
   saveSurgeSettings,
+  clearSurgeSettings,
   hasSurgeConfigured,
+  querySurgeLandingMeta,
   probeSurge,
   type SurgeSettings,
+  type SurgeLandingMeta,
 } from "./surge"
 
 // 转发机场订阅卡片模块导出
@@ -38,19 +40,21 @@ export {
 // 转发 IP 检测卡片模块导出
 export {
   IP_CACHE_KEY,
+  IPAPI_KEY_KEY,
+  IP_MARK_KEY,
+  getIpSettings,
+  saveIpSettings,
+  clearIpapiKey,
+  hasIpapiConfigured,
+  probeIpapiKey,
   getIpData,
   refreshIpData,
   flagEmoji,
+  type IpSettings,
 } from "./ipcard"
 
 // 转发 Magpie 网关看板模块导出
 export {
-  WBQ_ENDPOINT_KEY,
-  WBQ_KEY,
-  clearWbQuotaSettings,
-  getWbQuotaSettings,
-  hasWbQuotaConfigured,
-  saveWbQuotaSettings,
   MAGPIE_ENDPOINT_KEY,
   MAGPIE_KEY,
   MAGPIE_QUOTA_PATH_KEY,

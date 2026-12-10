@@ -1,25 +1,14 @@
 import { Script } from "scripting"
 
 // ============================================================
-// 各看板数据模型定义（预留接入接口，当前内置标准 Mock 数据）
+// 各看板数据模型定义
 // ============================================================
 
-// 官方 DeepSeek 蓝色小鲸鱼矢量 SVG（64x64）
-
-// 官方 CPA-Manager-Plus 矢量六边形棱镜 Logo SVG
-
-// Quantumult X 官方三色风车图标（来自 App Store 官方图标资源）
-
-// Loon 官方热气球图标
-
-// 中国联通官方红色中国结图标
-
-// 中国移动官方蓝色双环图标
-
-// qBittorrent 官方图标
-
 // WorkBuddy 独立吉祥物图标
-export const WORKBUDDY_ICON_IMAGE = loadIcon("assets/workbuddy-icon.png", "assets/workbuddy-icon-dark.png")
+export const WORKBUDDY_ICON_IMAGE = loadIcon(
+  "assets/workbuddy-icon.png",
+  "assets/workbuddy-icon-dark.png",
+)
 
 function loadIcon(relLight: string, relDark?: string) {
   try {
@@ -32,7 +21,6 @@ function loadIcon(relLight: string, relDark?: string) {
     return null
   }
 }
-
 
 export interface MetricBalanceData {
   serviceId: "workbuddy" | "magpie"
@@ -55,27 +43,6 @@ export interface MetricBalanceData {
   subValue2: string
   footerLeft: string
   updatedAt: string
-}
-
-
-// 默认内置的精美 Mock 数据，与截图完全对齐
-
-
-export const DEFAULT_WORKBUDDY: MetricBalanceData = {
-  serviceId: "workbuddy",
-  brandTitle: "WorkBuddy",
-  iconImage: WORKBUDDY_ICON_IMAGE,
-  wordmarkImage: loadIcon("assets/workbuddy.png", "assets/workbuddy-dark.png"),
-  statusText: "就绪",
-  mainLabel: "积分剩余（开启）",
-  mainValue: "0",
-  progressPct: 0,
-  subLabel1: "已签",
-  subValue1: "--",
-  subLabel2: "已用",
-  subValue2: "--",
-  footerLeft: "未配置",
-  updatedAt: new Date().toISOString(),
 }
 
 // 机场订阅卡片数据
@@ -113,7 +80,10 @@ export const DEFAULT_SUB: SubCardData = {
   updatedAt: "",
 }
 
-// IP 检测卡片数据（集成自 ip-check）
+export type PuritySource = "ippure" | "ipapi" | "mismatch" | "fallback" | ""
+export type PurityLevel = "safe" | "warn" | "orange" | "danger" | "muted"
+
+// IP 检测卡片数据（与 NetworkInfo.sgmodule 逻辑对齐）
 export interface IpCardData {
   ok: boolean
   ip: string
@@ -121,11 +91,31 @@ export interface IpCardData {
   city: string
   countryCode: string
   isp: string
+  asn: string
+  policyName: string
   vpnStatus: string
   vpnOn: boolean
+  // 纯净度统一字段
+  puritySource: PuritySource
+  purityLabel: string
+  purityLevel: PurityLevel
+  lineType: string
+  originTag: string
+  // 兼容旧缓存字段
   isNative: string
   isHomeBroadband: string
   riskValue: number
+  // 国内直连（中号卡片展示）
+  directIp: string
+  directPlace: string
+  directIsp: string
+  // 代理入口（Surge API 可用且与落地不同时展示）
+  entranceIp: string
+  entrancePlace: string
+  entranceIsp: string
+  // 提示信息（如 IPPure 出口不同 / Key 无效）
+  ippureMismatchIp: string
+  note: string
   updatedAt: string
 }
 
@@ -136,16 +126,30 @@ export const DEFAULT_IP_DATA: IpCardData = {
   city: "",
   countryCode: "",
   isp: "",
+  asn: "",
+  policyName: "",
   vpnStatus: "检测中",
   vpnOn: false,
+  puritySource: "",
+  purityLabel: "--",
+  purityLevel: "muted",
+  lineType: "--",
+  originTag: "--",
   isNative: "--",
   isHomeBroadband: "--",
-  riskValue: 0,
+  riskValue: -1,
+  directIp: "",
+  directPlace: "",
+  directIsp: "",
+  entranceIp: "",
+  entrancePlace: "",
+  entranceIsp: "",
+  ippureMismatchIp: "",
+  note: "",
   updatedAt: "",
 }
 
 // Magpie 账号池积分看板：数据来自 Magpie 网关的 /api/usage/quotas（WorkBuddy 账号合计）
-// serviceId 沿用 workbuddy 以继承绿色主色与 WorkBuddy 图标
 export const DEFAULT_MAGPIE_WORKBUDDY: MetricBalanceData = {
   serviceId: "workbuddy",
   brandTitle: "WorkBuddy",
@@ -161,7 +165,6 @@ export const DEFAULT_MAGPIE_WORKBUDDY: MetricBalanceData = {
   footerLeft: "Magpie 网关",
   updatedAt: new Date().toISOString(),
 }
-
 
 // Magpie API 网关今日用量看板 —— 用户自行填写管理台链接，凭据只存本机 Keychain
 export const DEFAULT_MAGPIE: MetricBalanceData = {
@@ -182,25 +185,11 @@ export const DEFAULT_MAGPIE: MetricBalanceData = {
   updatedAt: new Date().toISOString(),
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // 支持在桌面小组件参数 (Widget.parameter) 中识别的 key 与列表
 export const WIDGET_OPTIONS = [
-  { id: "calendar", name: "日历", desc: "两周日期 + 农历 / 节日 / 节气", defaultFamily: "systemMedium" },
-  { id: "magpie", name: "Magpie", desc: "今日用量看板（总 Tokens / 缓存命中率 / 请求 / 成功率 / 费用 / 供应商数）", defaultFamily: "systemSmall" },
+  { id: "calendar", name: "日历", desc: "当月/两周日期 + 农历 / 节日 / 节气", defaultFamily: "systemMedium" },
+  { id: "magpie", name: "Magpie", desc: "今日用量看板（总 Tokens / 缓存命中率 / 请求 / 成功率 / 费用）", defaultFamily: "systemSmall" },
   { id: "sub", name: "机场订阅", desc: "已用流量 / 总量 / 剩余 / 重置日看板", defaultFamily: "systemSmall" },
   { id: "workbuddy", name: "WorkBuddy", desc: "账号池积分剩余看板（合计积分 / 总额度百分比 / 账号数）", defaultFamily: "systemSmall" },
-  { id: "ip", name: "IP 检测", desc: "出口 IP / 归属地 / VPN 状态 / 风险值看板", defaultFamily: "systemSmall" },
+  { id: "ip", name: "IP 检测", desc: "支持小号/中号：真实落地、国内直连、Surge 策略名、IPPure / ipapi.is 纯净度", defaultFamily: "systemSmall" },
 ]

@@ -4,8 +4,8 @@
 //   subscription-userinfo: upload / download / total / expire
 //   content-disposition:   机场名字
 // ============================================================
-import { fetch } from "scripting"
 import { DEFAULT_SUB, SubCardData } from "./types"
+import { fetchWithTimeout } from "./ipinfo"
 
 export const SUB_NAME_KEY = "dashboard_kit_sub_name"
 export const SUB_URL_KEY = "dashboard_kit_sub_url"
@@ -167,11 +167,16 @@ export async function refreshSubData(): Promise<SubCardData> {
   }
 
   try {
-    const res = await fetch(s.url.trim(), {
-      method: "GET",
-      headers: { "User-Agent": "clash-verge/v2.0.0", Accept: "*/*" },
-      timeout: 25,
-    })
+    const subUrl = s.url.trim()
+    const res = await fetchWithTimeout(
+      subUrl,
+      {
+        method: "GET",
+        headers: { "User-Agent": "clash-verge/v2.0.0", Accept: "*/*" },
+        allowInsecureRequest: subUrl.startsWith("http://"),
+      },
+      6000,
+    )
 
     const info = parseUserInfo(headerValue(res, "subscription-userinfo"))
     if (!res.ok || !info) {
