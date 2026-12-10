@@ -126,9 +126,6 @@ export interface IpCardData {
   isNative: string
   isHomeBroadband: string
   riskValue: number
-  /** 分流入口的归属国家（Surge 日志或国内探针） */
-  entranceCountry: string
-  entranceCode: string
   updatedAt: string
 }
 
@@ -144,8 +141,6 @@ export const DEFAULT_IP_DATA: IpCardData = {
   isNative: "--",
   isHomeBroadband: "--",
   riskValue: 0,
-  entranceCountry: "",
-  entranceCode: "",
   updatedAt: "",
 }
 

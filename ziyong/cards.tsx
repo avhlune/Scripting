@@ -387,7 +387,6 @@ export function IpCard({ data }: { data: IpCardData }) {
         : THEME.dim
   const flag = flagEmoji(data.countryCode)
   const place = [data.country, data.city].filter(Boolean).join(" · ")
-  const entranceFlag = flagEmoji(data.entranceCode)
 
   return (
     <VStack
@@ -429,26 +428,6 @@ export function IpCard({ data }: { data: IpCardData }) {
           {place || "--"}
         </Text>
       </HStack>
-
-      {/* 入口（有才显示，格式同上一行） */}
-      {data.entranceCountry ? (
-        <>
-          <Spacer minLength={2} />
-          <HStack spacing={4} alignment="center">
-            <Text font={12}>{entranceFlag || "🚩"}</Text>
-            <Text
-              font={10.5}
-              fontWeight="semibold"
-              foregroundStyle={THEME.blue}
-              lineLimit={1}
-              minScaleFactor={0.65}
-            >
-              {data.entranceCountry}
-            </Text>
-            <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1}>入口</Text>
-          </HStack>
-        </>
-      ) : null}
 
       <Spacer minLength={2} />
 
