@@ -471,11 +471,11 @@ function MediumOrLargeWeatherWidget({
   return (
     <VStack
       alignment="leading"
-      spacing={isLarge ? 10 : 6}
+      spacing={isLarge ? 8 : 6}
       padding={{ horizontal: compact ? 12 : 14, vertical: compact ? 10 : 12 }}
       frame={{
         width: Widget.displaySize.width,
-        height: Widget.displaySize.height,
+        maxHeight: Widget.displaySize.height,
         alignment: "topLeading",
       }}
       widgetBackground={withBgModifier(config, model)}
@@ -492,15 +492,10 @@ function MediumOrLargeWeatherWidget({
       </HStack>
 
       {isLarge ? (
-        <VStack alignment="leading" spacing={4} frame={{ maxWidth: "infinity" }}>
-          <Capsule fill="rgba(255,255,255,0.22)" frame={{ maxWidth: "infinity", height: 1 }} />
-          <Text font={11} foregroundStyle={fg} opacity={0.85}>
-            数据更新于 {model.updatedAt} · {model.dateTitle}
-          </Text>
-        </VStack>
+        <Capsule fill="rgba(255,255,255,0.22)" frame={{ maxWidth: "infinity", height: 1 }} />
       ) : null}
 
-      <VStack frame={{ maxWidth: "infinity", height: 18 }} alignment="center">
+      <VStack frame={{ maxWidth: "infinity", height: 16 }} alignment="center">
         <Text
           font={11}
           foregroundStyle={model.isAlert ? "#FDE047" : fg}

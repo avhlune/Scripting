@@ -6,7 +6,7 @@
   },
   "icon": "cloud.sun.fill",
   "color": "#3691BE",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "runInApp": true,
   "permissions": [
     "location",
