@@ -4,10 +4,7 @@ import {
   refreshMagpieWorkBuddyData,
   refreshIpData,
   refreshSubData,
-  refreshSurgeData,
-  refreshWeatherData,
   hasSubConfigured,
-  hasSurgeConfigured,
   hasMagpieConfigured,
 } from "./data"
 
@@ -17,13 +14,11 @@ const REFRESHERS: Record<string, { has?: () => boolean; run: () => Promise<any> 
   magpie: { has: hasMagpieConfigured, run: refreshMagpieData },
   ip: { run: refreshIpData },
   sub: { has: hasSubConfigured, run: refreshSubData },
-  surge: { has: hasSurgeConfigured, run: refreshSurgeData },
-  weather: { run: refreshWeatherData },
 }
 
 /** 统一刷新 Intent：把所有「已配置」的数据源刷一遍，再让全部小组件重绘 */
 export const RefreshWidgetIntent = AppIntentManager.register({
-  name: "RefreshDashboardKitWidget",
+  name: "RefreshZiyongWidget",
   protocol: AppIntentProtocol.AppIntent,
   perform: async (serviceId?: string) => {
     try {

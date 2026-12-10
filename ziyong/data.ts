@@ -1,6 +1,6 @@
 // ============================================================
 // 数据服务层：这里只做公共工具 + 各卡片模块的统一出口
-// 具体数据抓取分别在各模块文件里（weathercn / surge / sub / ipcard / magpie）
+// 具体数据抓取分别在各模块文件里（surge / sub / ipcard / magpie / calendar）
 // ============================================================
 
 /** 规范化 URL 地址：没写协议补 http://，去掉结尾斜杠 */
@@ -11,26 +11,13 @@ export function normalizeUrl(raw: string): string {
   return s.replace(/\/+$/, "")
 }
 
-// 转发天气卡片模块导出
-export {
-  WEATHER_CITY_KEY,
-  WEATHER_CACHE_KEY,
-  getWeatherCitySetting,
-  setWeatherCitySetting,
-  getWeatherData,
-  refreshWeatherData,
-} from "./weathercn"
-
-// 转发 Surge 面板卡片模块导出
+// 转发 Surge API 配置（只给 IP 卡片查入口用，没有独立看板）
 export {
   SURGE_ENDPOINT_KEY,
   SURGE_KEY_KEY,
-  SURGE_DATA_KEY,
   getSurgeSettings,
   saveSurgeSettings,
   hasSurgeConfigured,
-  getSurgeData,
-  refreshSurgeData,
   probeSurge,
   type SurgeSettings,
 } from "./surge"

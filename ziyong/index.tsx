@@ -22,14 +22,10 @@ import {
   MAGPIE_KEY,
   MAGPIE_QUOTA_PATH_KEY,
   MAGPIE_CACHE_KEY,
-  getWeatherCitySetting,
-  setWeatherCitySetting,
-  refreshWeatherData,
   getSurgeSettings,
   saveSurgeSettings,
   hasSurgeConfigured,
   probeSurge,
-  refreshSurgeData,
   getSubSettings,
   saveSubSettings,
   hasSubConfigured,
@@ -153,29 +149,6 @@ async function clearMagpieConfig() {
   await gAlert("已清除配置，Magpie 卡片已恢复为默认数据。")
 }
 
-/** 配置天气城市 */
-async function configureWeather() {
-  const cur = getWeatherCitySetting()
-  const v = await gPrompt({
-    title: "天气城市",
-    message: "填城市名，比如 合肥、北京、阳江。\n留空或填「自动」就按 IP 定位。",
-    defaultValue: cur,
-    placeholder: "合肥",
-    confirmLabel: "保存",
-    cancelLabel: "取消",
-  })
-  if (v === null) return
-  setWeatherCitySetting((v || "").trim())
-  Widget.reloadAll()
-  const d = await refreshWeatherData(true)
-  Widget.reloadAll()
-  await gAlert(
-    d.ok
-      ? `✓ ${d.city}\n${d.condition} ${d.temp}°\n最高 ${d.high}° 最低 ${d.low}°`
-      : `没取到天气：${d.statusText}`
-  )
-}
-
 /** 配置 Surge HTTP API */
 async function configureSurge() {
   const cur = getSurgeSettings()
@@ -199,10 +172,9 @@ async function configureSurge() {
   saveSurgeSettings({ endpoint: endpoint.trim() || "http://127.0.0.1:6171", apiKey: key.trim() })
   Widget.reloadAll()
   const probe = await probeSurge()
-  await gAlert(`已保存，接口探测结果：\n\n${probe}`)
-  const d = await refreshSurgeData()
-  Widget.reloadAll()
-  if (d.ok) await gAlert(`✓ 连上了\n\n模式：${d.mode}\n策略组：${d.group || "--"}`)
+  await gAlert(
+    `已保存，接口探测结果：\n\n${probe}\n\n这个地址只给 IP 卡片查「入口」用，不再单独出 Surge 看板。`
+  )
 }
 
 /** 机场订阅配置页：只需要订阅地址，其余全从响应头自动读 */
@@ -284,29 +256,9 @@ export default function ConfigView() {
             <Image
               systemName="circle.fill"
               font={{ name: "system", size: 8 }}
-              foregroundStyle="#10B981"
-            />
-            <Text font={14} fontWeight="medium">天气</Text>
-            <Spacer />
-            <Text font={12} foregroundStyle={C_SUBTITLE}>
-              {getWeatherCitySetting() || "自动定位"}
-            </Text>
-            <Button
-              title="修改"
-              buttonStyle="bordered"
-              controlSize="mini"
-              action={async () => {
-                await configureWeather()
-              }}
-            />
-          </HStack>
-          <HStack spacing={10} alignment="center">
-            <Image
-              systemName="circle.fill"
-              font={{ name: "system", size: 8 }}
               foregroundStyle={hasSurge ? "#10B981" : "#F59E0B"}
             />
-            <Text font={14} fontWeight="medium">Surge (HTTP API)</Text>
+            <Text font={14} fontWeight="medium">Surge API（IP 入口查询）</Text>
             <Spacer />
             <Button
               title={hasSurge ? "已配置" : "去配置"}
@@ -453,14 +405,10 @@ export default function ConfigView() {
                     await refreshMagpieWorkBuddyData().catch(() => null)
                   } else if (opt.id === "magpie") {
                     await refreshMagpieData().catch(() => null)
-                  } else if (opt.id === "surge") {
-                    await refreshSurgeData().catch(() => null)
                   } else if (opt.id === "sub") {
                     await refreshSubData().catch(() => null)
                   } else if (opt.id === "ip") {
                     await refreshIpData().catch(() => null)
-                  } else if (opt.id === "weather") {
-                    await refreshWeatherData().catch(() => null)
                   }
 
                   // 保存当前预览卡片 ID 供预览渲染时优先读取

@@ -1,4 +1,4 @@
-// DashBoard-Kit 全局类型补充声明
+// ziyong 全局类型补充声明
 declare global {
   function prompt(message: string): Promise<string | null>
   function prompt(options: {

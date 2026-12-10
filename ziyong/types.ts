@@ -35,7 +35,7 @@ function loadIcon(relLight: string, relDark?: string) {
 
 
 export interface MetricBalanceData {
-  serviceId: "workbuddy" | "deepseek" | "cpamp" | "magpie"
+  serviceId: "workbuddy" | "magpie"
   brandTitle: string
   brandTitleColor?: any
   wordmarkImage?: any
@@ -76,86 +76,6 @@ export const DEFAULT_WORKBUDDY: MetricBalanceData = {
   subValue2: "--",
   footerLeft: "未配置",
   updatedAt: new Date().toISOString(),
-}
-
-// 天气卡片数据（中国天气网）
-export interface WeatherDay {
-  week: string
-  text: string
-  icon: string
-  high: string
-  low: string
-}
-
-export interface WeatherCardData {
-  ok: boolean
-  statusText: string
-  city: string
-  condition: string
-  symbolName: string
-  temp: string
-  high: string
-  low: string
-  wind: string
-  humidity: string
-  aqi: string
-  aqiText: string
-  visibility: string
-  rain: string
-  days: WeatherDay[]
-  updatedAt: string
-}
-
-export const DEFAULT_WEATHER: WeatherCardData = {
-  ok: false,
-  statusText: "未获取",
-  city: "定位中",
-  condition: "--",
-  symbolName: "cloud.sun.fill",
-  temp: "--",
-  high: "--",
-  low: "--",
-  wind: "--",
-  humidity: "--",
-  aqi: "--",
-  aqiText: "",
-  visibility: "--",
-  rain: "--",
-  days: [],
-  updatedAt: new Date().toISOString(),
-}
-
-// Surge 面板卡片数据
-export interface SurgeCardData {
-  ok: boolean
-  statusText: string
-  mode: string
-  group: string
-  node: string
-  upRate: number
-  downRate: number
-  groupCount: number
-  delay: number
-  totalUp: number
-  totalDown: number
-  footerLeft: string
-  updatedAt: string
-}
-
-export const DEFAULT_SURGE: SurgeCardData = {
-  ok: false,
-  statusText: "未配置",
-  mode: "--",
-  group: "",
-  node: "",
-  upRate: 0,
-  downRate: 0,
-  groupCount: 0,
-  delay: 0,
-  totalUp: 0,
-  totalDown: 0,
-  footerLeft: "未连接 Surge",
-  updatedAt: "",
 }
 
 // 机场订阅卡片数据
@@ -283,9 +203,7 @@ export const DEFAULT_MAGPIE: MetricBalanceData = {
 
 // 支持在桌面小组件参数 (Widget.parameter) 中识别的 key 与列表
 export const WIDGET_OPTIONS = [
-  { id: "weather", name: "天气", desc: "实况天气 / 高低温 / 风向 / 湿度", defaultFamily: "systemSmall" },
   { id: "calendar", name: "日历", desc: "两周日期 + 农历 / 节日 / 节气", defaultFamily: "systemMedium" },
-  { id: "surge", name: "Surge", desc: "运行模式 / 实时速率 / 累计流量 / 当前节点看板", defaultFamily: "systemSmall" },
   { id: "magpie", name: "Magpie", desc: "今日用量看板（总 Tokens / 缓存命中率 / 请求 / 成功率 / 费用 / 供应商数）", defaultFamily: "systemSmall" },
   { id: "sub", name: "机场订阅", desc: "已用流量 / 总量 / 剩余 / 重置日看板", defaultFamily: "systemSmall" },
   { id: "workbuddy", name: "WorkBuddy", desc: "账号池积分剩余看板（合计积分 / 总额度百分比 / 账号数）", defaultFamily: "systemSmall" },
