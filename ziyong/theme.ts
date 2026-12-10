@@ -12,7 +12,8 @@ export const THEME = {
   blue: { light: "#7EC8FF", dark: "#7EC8FF" } as any,
   green: { light: "#5CE0A8", dark: "#5CE0A8" } as any,
   orange: { light: "#FFC661", dark: "#FFC661" } as any,
-  yellow: { light: "#FFDD7A", dark: "#FFDD7A" } as any,
+  // 和 orange 同值：全局只保留一种"警告黄"，避免深浅两套黄同时出现
+  yellow: { light: "#FFC661", dark: "#FFC661" } as any,
   red: { light: "#FF8A80", dark: "#FF8A80" } as any,
   purple: { light: "#C4A7FF", dark: "#C4A7FF" } as any,
   track: { light: "rgba(255,255,255,0.22)", dark: "rgba(255,255,255,0.22)" } as any,
@@ -40,12 +41,14 @@ export function lerpHex(a: string, b: string, t: number): string {
   return `#${c(r1, r2)}${c(g1, g2)}${c(b1, b2)}`
 }
 
+// 与 THEME 的 red / yellow(orange) / green 完全同色，
+// 中间两档同值是为了让 lerp 区间内保持纯黄，不再出现第二种黄
 const REMAIN_STOPS: [number, string][] = [
-  [0, "#DC2626"],
-  [25, "#D98212"],
-  [45, "#E5A101"],
-  [70, "#18A875"],
-  [100, "#18A875"],
+  [0, "#FF8A80"],
+  [30, "#FFC661"],
+  [60, "#FFC661"],
+  [70, "#5CE0A8"],
+  [100, "#5CE0A8"],
 ]
 
 export function remainColor(pct: number): any {
