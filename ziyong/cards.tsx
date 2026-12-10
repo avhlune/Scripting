@@ -446,9 +446,34 @@ export function IpCard({ data }: { data: IpCardData }) {
 
       <Spacer minLength={3} />
 
-      <Text font={10} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.75}>
-        {data.isp || "--"}
-      </Text>
+      {/* 入口（国内家宽出口）/ 落地（代理出口）国家 */}
+      <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
+        {data.entranceCountry ? (
+          <>
+            <Text font={9} foregroundStyle={THEME.dim} lineLimit={1}>入口</Text>
+            <Text
+              font={10.5}
+              fontWeight="semibold"
+              foregroundStyle={THEME.blue}
+              lineLimit={1}
+              minScaleFactor={0.7}
+            >
+              {data.entranceCountry}
+            </Text>
+          </>
+        ) : null}
+        <Text font={9} foregroundStyle={THEME.dim} lineLimit={1}>落地</Text>
+        <Text
+          font={10.5}
+          fontWeight="semibold"
+          foregroundStyle={THEME.green}
+          lineLimit={1}
+          minScaleFactor={0.7}
+        >
+          {data.landingCountry || "--"}
+        </Text>
+        <Spacer />
+      </HStack>
 
       <Spacer minLength={7} />
 

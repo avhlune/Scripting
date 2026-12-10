@@ -206,6 +206,9 @@ export interface IpCardData {
   isNative: string
   isHomeBroadband: string
   riskValue: number
+  /** 分流入口（国内探针）与落地出口的归属国家 */
+  entranceCountry: string
+  landingCountry: string
   updatedAt: string
 }
 
@@ -221,6 +224,8 @@ export const DEFAULT_IP_DATA: IpCardData = {
   isNative: "--",
   isHomeBroadband: "--",
   riskValue: 0,
+  entranceCountry: "",
+  landingCountry: "",
   updatedAt: "",
 }
 

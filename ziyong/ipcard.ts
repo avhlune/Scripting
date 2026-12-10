@@ -44,6 +44,23 @@ export async function refreshIpData(): Promise<IpCardData> {
       return fail
     }
 
+    // 入口国家：国内探针拿到的是分流入口 IP（家宽出口），落地就是实际出口 IP
+    let entranceCountry = ""
+    const landingCountry = shortCountry(info)
+    if (chinaIP && chinaIP !== info.query) {
+      try {
+        const r: any = await fetch(`http://ip-api.com/json/${encodeURIComponent(chinaIP)}?lang=zh-CN`, {
+          timeout: 4,
+          allowInsecureRequest: true,
+        })
+        if (r.ok) {
+          const j: any = await r.json().catch(() => null)
+          const c = String(j?.country || "")
+          if (c) entranceCountry = c.includes("中国") ? "中国" : c
+        }
+      } catch {}
+    }
+
     let verdict = calculateRiskValue(info, chinaIP)
     // ip-api 的 org 有时是 IP 段持有方（土耳其公司），会把机房掩盖成「未知」。
     // 判不出来时补查一次 ipapi.is 的 company 字段（那里通常直接写着 XXX Hosting Ltd）。
@@ -75,6 +92,8 @@ export async function refreshIpData(): Promise<IpCardData> {
       isNative,
       isHomeBroadband,
       riskValue,
+      entranceCountry,
+      landingCountry,
       updatedAt: new Date().toISOString(),
     }
     saveIpData(data)
