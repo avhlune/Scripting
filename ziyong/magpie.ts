@@ -510,10 +510,21 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
   const cookie = sess.cookie || fallbackCookie(base, apiKey)
 
   try {
+    // 今日积分和配额并行拉：串行最多要 12+20=32 秒，直接顶到小组件 30 秒时限
+    const usagePromise: Promise<any> = fetch(
+      `${base}/api/usage/requests?period=today&tz=Asia%2FShanghai&limit=1`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json", Cookie: cookie },
+        timeout: 8,
+        allowInsecureRequest: base.startsWith("http://"),
+      }
+    ).catch(() => null)
+
     const res = await fetch(`${base}${QUOTAS_PATH}`, {
       method: "GET",
       headers: { Accept: "application/json", Cookie: cookie },
-      timeout: 12,
+      timeout: 10,
       allowInsecureRequest: base.startsWith("http://"),
     })
     if (!res.ok) {
@@ -571,13 +582,8 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
     // 今日积分：接口顶层就有 credits 汇总（各行明细有 500 条上限，靠 rows 累加会少算）
     let todayUsed = 0
     try {
-      const r2: any = await fetch(`${base}/api/usage/requests?period=today&tz=Asia%2FShanghai&limit=1`, {
-        method: "GET",
-        headers: { Accept: "application/json", Cookie: cookie },
-        timeout: 20,
-        allowInsecureRequest: base.startsWith("http://"),
-      })
-      if (r2.ok) {
+      const r2: any = await usagePromise
+      if (r2 && r2.ok) {
         const j: any = await r2.json().catch(() => null)
         todayUsed = Number(j?.credits) || 0
         // 顶层没给就用 callerKeys 汇总兜底
