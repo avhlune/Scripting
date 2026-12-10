@@ -395,28 +395,28 @@ export function IpCard({ data }: { data: IpCardData }) {
     <VStack
       alignment="leading"
       spacing={0}
-      padding={{ top: 14, bottom: 12, leading: 14, trailing: 14 }}
+      padding={{ top: 12, bottom: 11, leading: 14, trailing: 14 }}
       widgetBackground={THEME.bg}
     >
-      {/* 顶栏：VPN 状态 + 刷新 */}
-      <HStack spacing={6} alignment="center" frame={{ height: 18 }}>
+      {/* 顶栏：状态 + 刷新 */}
+      <HStack spacing={6} alignment="center" frame={{ height: 16 }}>
         <Image
           systemName="globe"
-          font={{ name: "system", size: 13 }}
+          font={{ name: "system", size: 12 }}
           foregroundStyle={vpnColor}
         />
-        <Text font={13} fontWeight="bold" foregroundStyle={vpnColor} lineLimit={1}>
+        <Text font={12} fontWeight="bold" foregroundStyle={vpnColor} lineLimit={1}>
           {data.vpnStatus === "已连接" ? "VPN 已连接" : data.vpnStatus === "未连接" ? "VPN 未连接" : data.vpnStatus}
         </Text>
         <Spacer />
         <RefreshButton serviceId="ip" />
       </HStack>
 
-      <Spacer minLength={9} />
+      <Spacer minLength={6} />
 
       {/* 出口 IP */}
       <Text
-        font={20}
+        font={19}
         fontWeight="bold"
         monospacedDigit
         foregroundStyle={THEME.text}
@@ -426,11 +426,11 @@ export function IpCard({ data }: { data: IpCardData }) {
         {data.ip}
       </Text>
 
-      <Spacer minLength={5} />
+      <Spacer minLength={4} />
 
       {/* 归属地 */}
-      <HStack spacing={5} alignment="center">
-        <Text font={13}>{flag || "📍"}</Text>
+      <HStack spacing={4} alignment="center">
+        <Text font={12}>{flag || "📍"}</Text>
         <Text
           font={11}
           fontWeight="semibold"
@@ -444,13 +444,20 @@ export function IpCard({ data }: { data: IpCardData }) {
 
       <Spacer minLength={3} />
 
-      {/* 入口（国内家宽出口）/ 落地（代理出口）国家 */}
-      <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
+      {/* 运营商 */}
+      <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
+        {data.isp || "--"}
+      </Text>
+
+      <Spacer minLength={6} />
+
+      {/* 底栏：入口 + 线路类型 + 原生/广播 + 风险 */}
+      <HStack spacing={3} alignment="center" frame={{ maxWidth: "infinity" }}>
         {data.entranceCountry ? (
           <>
-            <Text font={9} foregroundStyle={THEME.dim} lineLimit={1}>入口</Text>
+            <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1}>入口</Text>
             <Text
-              font={10.5}
+              font={10}
               fontWeight="semibold"
               foregroundStyle={THEME.blue}
               lineLimit={1}
@@ -458,31 +465,10 @@ export function IpCard({ data }: { data: IpCardData }) {
             >
               {data.entranceCountry}
             </Text>
+            <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1}>·</Text>
           </>
         ) : null}
-        <Text font={9} foregroundStyle={THEME.dim} lineLimit={1}>落地</Text>
-        <Text
-          font={10.5}
-          fontWeight="semibold"
-          foregroundStyle={THEME.green}
-          lineLimit={1}
-          minScaleFactor={0.7}
-        >
-          {data.landingCountry || "--"}
-        </Text>
-        <Spacer />
-      </HStack>
-
-      <Spacer minLength={7} />
-
-      {/* 状态汇总 */}
-      <HStack spacing={4} alignment="center">
-        <Text
-          font={10}
-          fontWeight="bold"
-          foregroundStyle={lineColor}
-          lineLimit={1}
-        >
+        <Text font={10} fontWeight="bold" foregroundStyle={lineColor} lineLimit={1}>
           {data.isNative}
         </Text>
         <Text font={10} foregroundStyle={THEME.dim}>·</Text>
@@ -499,15 +485,12 @@ export function IpCard({ data }: { data: IpCardData }) {
         <Text font={10.5} fontWeight="bold" foregroundStyle={riskColor} monospacedDigit>
           {`${Math.round(data.riskValue)}%`}
         </Text>
-        <Text font={8.5} foregroundStyle={THEME.dim}>风险</Text>
+        <Text font={8} foregroundStyle={THEME.dim}>风险</Text>
       </HStack>
     </VStack>
   )
 }
 
-// ═════════════════════════════════════════════════════════════════
-// 机场订阅卡片：剩余流量 / 已用比例 / 今日用量 / 到期时间
-// ═════════════════════════════════════════════════════════════════
 export function SubCard({ data }: { data: SubCardData }) {
   const pColor = remainColor(100 - data.pct)
   const remainTxt = data.totalBytes > 0 ? fmtGB(data.remainBytes) : "--"

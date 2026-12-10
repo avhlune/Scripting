@@ -3,7 +3,7 @@
 // 逻辑来自 ip-check（riccilnl），原样复用 utils/ip.ts 的判定
 // ============================================================
 import { DEFAULT_IP_DATA, IpCardData } from "./types"
-import { fetchIPInfo, fetchChinaIP, calculateRiskValue, shortCountry, shortCity } from "./ipinfo"
+import { fetchIPInfo, fetchChinaIP, calculateRiskValue, shortCountry, shortCity, shortIsp } from "./ipinfo"
 import { getSurgeSettings } from "./surge"
 
 export const IP_CACHE_KEY = "dashboard_kit_ip_cache_v1"
@@ -116,7 +116,6 @@ export async function refreshIpData(): Promise<IpCardData> {
     }
 
     // 入口国家：Surge 日志优先，退回国内探针；结果按入口 IP 缓存半小时
-    const landingCountry = shortCountry(info)
     const entranceIp =
       surgeEntrance && surgeEntrance !== info.query
         ? surgeEntrance
@@ -155,14 +154,13 @@ export async function refreshIpData(): Promise<IpCardData> {
       country: shortCountry(info),
       city: shortCity(info),
       countryCode,
-      isp: info.isp || info.org || "",
+      isp: shortIsp(info),
       vpnStatus,
       vpnOn: vpnStatus !== "未连接" && vpnStatus !== "未知",
       isNative,
       isHomeBroadband,
       riskValue,
       entranceCountry,
-      landingCountry,
       updatedAt: new Date().toISOString(),
     }
     saveIpData(data)

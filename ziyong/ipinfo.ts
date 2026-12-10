@@ -354,7 +354,7 @@ export function shortCity(info: IPInfo): string {
 }
 
 /** ISP 简称：卡片上放全名太长，常见品牌直接归一化 */
-function shortIsp(info: IPInfo): string {
+export function shortIsp(info: IPInfo): string {
   const raw = (info.isp || info.org || "").trim()
   if (!raw) return "--"
   if (/HKT|PCCW|Netvigator/i.test(raw)) return "HKT"
