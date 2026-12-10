@@ -552,10 +552,10 @@ export function maskIP(ip: string): string {
   if (!text || text === "--") return text
   if (text.includes(":")) {
     const parts = text.split(":").filter(Boolean)
-    return parts.length >= 3 ? `${parts[0]}:${parts[1]}:••:${parts[parts.length - 1]}` : text
+    return parts.length >= 3 ? `${parts[0]}:*:*:${parts[parts.length - 1]}` : text
   }
   const parts = text.split(".")
-  return parts.length === 4 ? `${parts[0]}.${parts[1]}.••.${parts[3]}` : text
+  return parts.length === 4 ? `${parts[0]}.*.*.${parts[3]}` : text
 }
 
 export function flagEmoji(code: string): string {
