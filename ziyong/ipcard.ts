@@ -4,6 +4,7 @@
 // ============================================================
 import { DEFAULT_IP_DATA, IpCardData } from "./types"
 import { fetchIPInfo, fetchChinaIP, calculateRiskValue, shortCountry } from "./ipinfo"
+import { getSurgeSettings } from "./surge"
 
 export const IP_CACHE_KEY = "dashboard_kit_ip_cache_v1"
 
@@ -26,6 +27,50 @@ export function saveIpData(d: IpCardData) {
   } catch {}
 }
 
+/**
+ * 从 Surge 的请求日志里翻出代理入口：找最近访问 IP 查询服务的请求，
+ * 它的 remoteAddress 带 (Proxy) 标记时，括号前的 IP 就是节点入口。
+ * 这是唯一能拿到「真实代理入口」的路子（DNS / traceroute 都不行）。
+ */
+async function entranceFromSurge(): Promise<string> {
+  try {
+    const s = getSurgeSettings()
+    if (!s.apiKey) return ""
+    const r: any = await fetch(`${s.endpoint.replace(/\/+$/, "")}/v1/requests/recent`, {
+      headers: { "X-Key": s.apiKey, Accept: "application/json" },
+      timeout: 5,
+    })
+    if (!r.ok) return ""
+    const j: any = await r.json().catch(() => null)
+    const list: any[] = Array.isArray(j?.requests) ? j.requests : []
+    for (const req of list.slice(0, 20)) {
+      const url = String(req?.URL || "")
+      if (!/ippure|ipinfo|ip-api|ipapi|ip\.sb|ip\.im/i.test(url)) continue
+      const addr = String(req?.remoteAddress || "")
+      if (!addr.includes("(Proxy)")) continue
+      const ip = addr.replace(/\s*\(Proxy\)\s*/, "").trim()
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return ip
+    }
+  } catch {}
+  return ""
+}
+
+/** 查一个 IP 的国家（中文简称） */
+async function countryOf(ip: string): Promise<string> {
+  try {
+    const r: any = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?lang=zh-CN`, {
+      timeout: 4,
+      allowInsecureRequest: true,
+    })
+    if (r.ok) {
+      const j: any = await r.json().catch(() => null)
+      const c = String(j?.country || "")
+      if (c) return c.includes("中国") ? "中国" : c
+    }
+  } catch {}
+  return ""
+}
+
 /** 拉取出口 IP + 国内探针，算出 VPN 状态与风险值。 */
 export async function refreshIpData(): Promise<IpCardData> {
   try {
@@ -44,21 +89,15 @@ export async function refreshIpData(): Promise<IpCardData> {
       return fail
     }
 
-    // 入口国家：国内探针拿到的是分流入口 IP（家宽出口），落地就是实际出口 IP
+    // 入口国家：优先用 Surge 请求日志里的代理入口，拿不到再退回国内探针
     let entranceCountry = ""
     const landingCountry = shortCountry(info)
-    if (chinaIP && chinaIP !== info.query) {
-      try {
-        const r: any = await fetch(`http://ip-api.com/json/${encodeURIComponent(chinaIP)}?lang=zh-CN`, {
-          timeout: 4,
-          allowInsecureRequest: true,
-        })
-        if (r.ok) {
-          const j: any = await r.json().catch(() => null)
-          const c = String(j?.country || "")
-          if (c) entranceCountry = c.includes("中国") ? "中国" : c
-        }
-      } catch {}
+    const surgeEntrance = await entranceFromSurge()
+    if (surgeEntrance && surgeEntrance !== info.query) {
+      entranceCountry = await countryOf(surgeEntrance)
+    }
+    if (!entranceCountry && chinaIP && chinaIP !== info.query) {
+      entranceCountry = await countryOf(chinaIP)
     }
 
     let verdict = calculateRiskValue(info, chinaIP)
