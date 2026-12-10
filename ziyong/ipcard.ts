@@ -180,11 +180,11 @@ export async function refreshIpData(): Promise<IpCardData> {
         if (eInfo.ip && eInfo.ip !== landingIp) entranceIp = eInfo.ip
         if (eInfo.countryCode === "CN") {
           const cnE = await fetchSpeedtestIp(entranceIp, 1800)
-          entrancePlace = cnE?.place || shortCity(eInfo.city, "中国", eInfo.regionName) || "中国"
+          entrancePlace = cnE?.place || shortCity(eInfo.city, "中国", eInfo.regionName, "CN") || "中国"
           entranceIsp = cnE?.isp || shortIsp(eInfo.isp, eInfo.org)
         } else {
           const c = shortCountry(eInfo.countryCode, eInfo.country)
-          const ct = shortCity(eInfo.city, c, eInfo.regionName)
+          const ct = shortCity(eInfo.city, c, eInfo.regionName, eInfo.countryCode)
           entrancePlace = [c, ct].filter(Boolean).join(" ")
           entranceIsp = shortIsp(eInfo.isp, eInfo.org)
         }
@@ -197,8 +197,8 @@ export async function refreshIpData(): Promise<IpCardData> {
       ? shortCountry(landing!.countryCode, landing!.country)
       : shortCountry(ippure.countryCode, ippure.country)
     const city = hasLanding
-      ? shortCity(landing!.city, country, landing!.regionName)
-      : shortCity(ippure.city, country)
+      ? shortCity(landing!.city, country, landing!.regionName, countryCode)
+      : shortCity(ippure.city, country, "", countryCode)
 
     const hasValidIpapi = Boolean(ipapiRes && !ipapiRes.error)
     const pureOrg = asHolder || ippure.org

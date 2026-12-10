@@ -55,6 +55,9 @@ const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUBTITLE = { light: "#6B7280", dark: "#9CA3AF" } as any
 
 function OptionBrandIcon({ id }: { id: string }) {
+  if (id === "calendar") {
+    return <BrandHeaderIcon iconName="calendar" iconColor="#EF4444" size={20} />
+  }
   if (id === "workbuddy") {
     return <BrandHeaderIcon iconImage={WORKBUDDY_ICON_IMAGE} size={22} />
   }
@@ -294,10 +297,11 @@ async function launchPreview(optId: string, optName: string, family: string) {
     await refreshMagpieWorkBuddyData().catch(() => null)
   } else if (optId === "magpie") {
     await refreshMagpieData().catch(() => null)
-  } else if (optId === "sub") {
-    await refreshSubData().catch(() => null)
   } else if (optId === "ip") {
-    await refreshIpData().catch(() => null)
+    await Promise.all([
+      refreshIpData().catch(() => null),
+      hasSubConfigured() ? refreshSubData().catch(() => null) : Promise.resolve(null),
+    ])
   }
 
   try {
@@ -419,7 +423,7 @@ export default function ConfigView() {
               font={{ name: "system", size: 8 }}
               foregroundStyle={hasSub ? "#10B981" : "#F59E0B"}
             />
-            <Text font={14} fontWeight="medium">机场订阅</Text>
+            <Text font={14} fontWeight="medium">机场订阅（IP 中号底栏）</Text>
             <Spacer />
             <Button
               title={hasSub ? "已配置" : "去配置"}
@@ -529,35 +533,24 @@ export default function ConfigView() {
                 </Text>
               </VStack>
               <Spacer />
-              {opt.id === "ip" ? (
-                <HStack spacing={6}>
-                  <Button
-                    title="小号"
-                    buttonStyle="borderedProminent"
-                    controlSize="small"
-                    action={async () => {
-                      await launchPreview(opt.id, opt.name, "systemSmall")
-                    }}
-                  />
-                  <Button
-                    title="中号"
-                    buttonStyle="bordered"
-                    controlSize="small"
-                    action={async () => {
-                      await launchPreview(opt.id, opt.name, "systemMedium")
-                    }}
-                  />
-                </HStack>
-              ) : (
+              <HStack spacing={6}>
                 <Button
-                  title="预览"
-                  buttonStyle="borderedProminent"
+                  title="小号"
+                  buttonStyle={opt.defaultFamily === "systemSmall" ? "borderedProminent" : "bordered"}
                   controlSize="small"
                   action={async () => {
-                    await launchPreview(opt.id, opt.name, opt.defaultFamily)
+                    await launchPreview(opt.id, opt.name, "systemSmall")
                   }}
                 />
-              )}
+                <Button
+                  title="中号"
+                  buttonStyle={opt.defaultFamily === "systemMedium" ? "borderedProminent" : "bordered"}
+                  controlSize="small"
+                  action={async () => {
+                    await launchPreview(opt.id, opt.name, "systemMedium")
+                  }}
+                />
+              </HStack>
             </HStack>
           ))}
         </Section>

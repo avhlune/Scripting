@@ -8,15 +8,22 @@ import {
   hasMagpieConfigured,
 } from "./data"
 
-// 单个服务刷新映射：未配置的直接跳过，不去请求已经停掉的服务端
+async function refreshIpAndSub() {
+  await Promise.all([
+    refreshIpData().catch(() => null),
+    hasSubConfigured() ? refreshSubData().catch(() => null) : Promise.resolve(null),
+  ])
+}
+
+// 单个服务刷新映射：未配置的直接跳过
 const REFRESHERS: Record<string, { has?: () => boolean; run: () => Promise<any> }> = {
   workbuddy: { has: hasMagpieConfigured, run: refreshMagpieWorkBuddyData },
   magpie: { has: hasMagpieConfigured, run: refreshMagpieData },
-  ip: { run: refreshIpData },
-  sub: { has: hasSubConfigured, run: refreshSubData },
+  ip: { run: refreshIpAndSub },
+  sub: { run: refreshIpAndSub },
 }
 
-/** 统一刷新 Intent：把所有「已配置」的数据源刷一遍，再让全部小组件重绘 */
+/** 统一刷新 Intent：刷新对应数据源并重绘小组件 */
 export const RefreshWidgetIntent = AppIntentManager.register({
   name: "RefreshZiyongWidget",
   protocol: AppIntentProtocol.AppIntent,
@@ -24,11 +31,9 @@ export const RefreshWidgetIntent = AppIntentManager.register({
     try {
       const id = (serviceId || "").trim().toLowerCase()
       if (id && REFRESHERS[id]) {
-        // 卡片上的刷新按钮：只刷这一张
         const item = REFRESHERS[id]
         if (!item.has || item.has()) await item.run().catch(() => null)
       } else {
-        // 全局刷新：只刷 Magpie 和 WorkBuddy，IP / 订阅走各自卡片的刷新按钮
         const auto = ["magpie", "workbuddy"]
         await Promise.all(
           auto.map((k) => {
@@ -36,7 +41,7 @@ export const RefreshWidgetIntent = AppIntentManager.register({
             return item && (!item.has || item.has())
               ? item.run().catch(() => null)
               : Promise.resolve(null)
-          })
+          }),
         )
       }
     } finally {

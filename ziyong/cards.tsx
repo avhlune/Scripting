@@ -6,7 +6,6 @@ import {
   Image,
   RoundedRectangle,
   SVG,
-  Script,
   Spacer,
   Text,
   VStack,
@@ -77,25 +76,24 @@ export function BrandHeaderIcon({
   )
 }
 
-// ── 统一轻量刷新按钮（圆角微胶囊质感，完美复刻原图）──
-// serviceId：只刷新当前组件；不传则兼容旧行为
+// ── 统一轻量刷新按钮（深底半透明玻璃质感）──
 export function RefreshButton({ serviceId }: { serviceId?: string } = {}) {
   return (
     <Button intent={RefreshWidgetIntent(serviceId)} buttonStyle="plain">
-      <ZStack frame={{ width: 22, height: 22 }}>
+      <ZStack frame={{ width: 20, height: 20 }}>
         <Circle
-          fill={{ light: "rgba(0,0,0,0.04)", dark: "rgba(255,255,255,0.08)" } as any}
+          fill={{ light: "rgba(255,255,255,0.10)", dark: "rgba(255,255,255,0.10)" } as any}
         />
         <Circle
           stroke={{
-            shapeStyle: { light: "rgba(0,0,0,0.06)", dark: "rgba(255,255,255,0.12)" } as any,
-            strokeStyle: { lineWidth: 0.8 },
+            shapeStyle: { light: "rgba(255,255,255,0.18)", dark: "rgba(255,255,255,0.16)" } as any,
+            strokeStyle: { lineWidth: 0.7 },
           }}
         />
         <Image
           systemName="arrow.triangle.2.circlepath"
-          font={{ name: "system", size: 10.5 }}
-          foregroundStyle={{ light: "#64748B", dark: "#94A3B8" } as any}
+          font={{ name: "system", size: 9.5 }}
+          foregroundStyle={THEME.muted}
         />
       </ZStack>
     </Button>
@@ -106,7 +104,7 @@ export function RefreshButton({ serviceId }: { serviceId?: string } = {}) {
 export function ProgressBar({
   value,
   color,
-  height = 4.5,
+  height = 4,
 }: {
   value: number
   color?: any
@@ -119,7 +117,7 @@ export function ProgressBar({
   return (
     <ZStack alignment="leading" frame={{ maxWidth: "infinity", height }}>
       <RoundedRectangle
-        fill={{ light: "#E2E8F0", dark: "#1E293B" } as any}
+        fill={THEME.track}
         cornerRadius={r}
         frame={{ maxWidth: "infinity", height }}
       />
@@ -140,220 +138,335 @@ export function ProgressBar({
   )
 }
 
-// ── 桥接状态指示（Loon 卡片）：已连接绿点，未连接琥珀点 + 警示三角形 ──
+function statusDotColor(statusText: string) {
+  const s = (statusText || "").trim()
+  if (s === "在线" || s === "就绪") return THEME.green
+  if (s === "未配置" || s === "已配置" || s === "等待更新") return THEME.dim
+  if (s.includes("拦截") || s.includes("无效") || s.includes("失败") || s.includes("错误")) {
+    return THEME.orange
+  }
+  return THEME.yellow
+}
 
+function parseFooterRows(data: MetricBalanceData): { label: string; value: string; color?: any }[] {
+  const raw = (data.footerLeft || "").trim()
+  if (!raw) return []
+  const parts = raw.split("·").map((s) => s.trim()).filter(Boolean)
+
+  if (data.serviceId === "magpie") {
+    if (parts.length >= 2 && parts[0].startsWith("$")) {
+      return [
+        { label: "今日费用", value: parts[0], color: THEME.orange },
+        { label: "供应商", value: parts[1].replace(/个供应商$/, " 个"), color: THEME.text },
+      ]
+    }
+    return [{ label: "状态", value: raw, color: THEME.dim }]
+  }
+
+  // WorkBuddy: "总积分 123,456 · 8/10 启用"
+  if (parts.length >= 2 && parts[0].startsWith("总积分")) {
+    const totalAll = parts[0].replace(/^总积分\s*/, "").trim()
+    const enabled = parts[1].replace(/\s*启用$/, "").trim()
+    return [
+      { label: "总积分", value: totalAll || "--", color: THEME.text },
+      { label: "已启用", value: enabled || "--", color: THEME.blue },
+    ]
+  }
+  return [{ label: "说明", value: raw, color: THEME.dim }]
+}
 
 // ═════════════════════════════════════════════════════════════════
-// 1. 中号媒体看板：Media Nexus 风格（精确像素级复刻原图）
+// 1. Magpie / WorkBuddy 指标卡片（小号紧凑 + 中号左右双栏）
 // ═════════════════════════════════════════════════════════════════
-
-// ═════════════════════════════════════════════════════════════════
-// 2. 小号大额度/余额卡片：DeepSeek / WorkBuddy / CPAMP 风格
-// ═════════════════════════════════════════════════════════════════
-export function MetricBalanceCard({ data }: { data: MetricBalanceData }) {
+export function MetricBalanceCard({
+  data,
+  family,
+}: {
+  data: MetricBalanceData
+  family?: string
+}) {
+  const widgetFamily = family || (Widget as any).family || "systemSmall"
+  const wide = widgetFamily === "systemMedium" || widgetFamily === "systemLarge"
   const pColor = remainColor(data.progressPct)
   const isWorkBuddy = data.serviceId === "workbuddy"
-  const isDeepSeek = data.serviceId === "deepseek"
-  const isCpamp = data.serviceId === "cpamp"
   const isMagpie = data.serviceId === "magpie"
+  const mainNumColor = isMagpie ? THEME.purple : THEME.green
+  const pctText = `${Math.round(data.progressPct * 10) / 10}%`
+  const dotColor = statusDotColor(data.statusText)
 
-  // 主数值颜色：WorkBuddy与DeepSeek原图均为绿色大字，CPAMP为深蓝，Magpie为紫色
-  const mainNumColor = isCpamp
-    ? ({ light: "#4338CA", dark: "#6366F1" } as any)
-    : isMagpie
-      ? ({ light: "#7C3AED", dark: "#A78BFA" } as any)
-      : THEME.green
+  // ── 中号 / 大号：左主指标 + 进度条，右明细键值表 ──
+  if (wide) {
+    const extraRows = parseFooterRows(data)
+    const detailRows: { label: string; value: string; color?: any }[] = [
+      {
+        label: data.subLabel1 || (isWorkBuddy ? "今日" : "请求"),
+        value: data.subValue1 || "--",
+        color: isWorkBuddy ? THEME.green : THEME.blue,
+      },
+      {
+        label: data.subLabel2 || (isWorkBuddy ? "已用" : "成功率"),
+        value: data.subValue2 || "--",
+        color: isWorkBuddy ? THEME.orange : THEME.green,
+      },
+      ...extraRows,
+    ]
 
+    return (
+      <VStack
+        alignment="leading"
+        spacing={0}
+        padding={{ top: 12, bottom: 11, leading: 15, trailing: 15 }}
+        widgetBackground={THEME.bg}
+      >
+        {/* 顶栏：图标 + 标题 + 状态 + 更新时间 + 刷新 */}
+        <HStack spacing={6} alignment="center" frame={{ height: 20 }}>
+          <BrandHeaderIcon
+            iconName={data.iconName}
+            iconColor={data.iconColor}
+            iconImage={data.iconImage}
+            svgCode={data.svgCode}
+            size={isWorkBuddy ? 17 : 15}
+          />
+          <Text
+            font={13}
+            fontWeight="bold"
+            foregroundStyle={data.brandTitleColor || THEME.text}
+            lineLimit={1}
+            minScaleFactor={0.8}
+          >
+            {data.brandTitle}
+          </Text>
+          {data.statusText ? (
+            <HStack spacing={4} alignment="center" padding={{ leading: 2 }}>
+              <Circle fill={dotColor} frame={{ width: 6, height: 6 }} />
+              <Text font={10} fontWeight="medium" foregroundStyle={dotColor} lineLimit={1}>
+                {data.statusText}
+              </Text>
+            </HStack>
+          ) : null}
+          <Spacer minLength={6} />
+          <Text font={9} foregroundStyle={THEME.dim} monospacedDigit lineLimit={1}>
+            {`更新于 ${formatTime(data.updatedAt)}`}
+          </Text>
+          <RefreshButton serviceId={data.serviceId} />
+        </HStack>
+
+        <Spacer minLength={8} />
+
+        {/* 主体双栏 */}
+        <HStack spacing={14} alignment="center" frame={{ maxWidth: "infinity" }}>
+          {/* 左栏：主数值 + 进度条 */}
+          <VStack
+            alignment="leading"
+            spacing={0}
+            frame={{ maxWidth: "infinity", alignment: "leading" }}
+          >
+            <Text font={10.5} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
+              {data.mainLabel}
+            </Text>
+            <Spacer minLength={3} />
+            <HStack alignment="lastTextBaseline" spacing={2}>
+              {data.prefix ? (
+                <Text font={18} fontWeight="bold" foregroundStyle={mainNumColor} lineLimit={1}>
+                  {data.prefix}
+                </Text>
+              ) : null}
+              <Text
+                font={29}
+                fontWeight="bold"
+                foregroundStyle={mainNumColor}
+                monospacedDigit
+                lineLimit={1}
+                minScaleFactor={0.5}
+              >
+                {data.mainValue}
+              </Text>
+            </HStack>
+            <Spacer minLength={8} />
+            <HStack spacing={6} alignment="center" frame={{ maxWidth: "infinity" }}>
+              <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
+                {isMagpie ? "缓存命中" : "剩余比例"}
+              </Text>
+              <ProgressBar value={data.progressPct} color={pColor} height={4.5} />
+              <Text
+                font={10}
+                fontWeight="bold"
+                foregroundStyle={pColor}
+                monospacedDigit
+                lineLimit={1}
+                minScaleFactor={0.8}
+              >
+                {pctText}
+              </Text>
+            </HStack>
+          </VStack>
+
+          {/* 细竖分隔线 */}
+          <RoundedRectangle
+            fill={THEME.border}
+            cornerRadius={0.5}
+            frame={{ width: 1, height: 70 }}
+          />
+
+          {/* 右栏：关键指标明细 */}
+          <VStack
+            alignment="leading"
+            spacing={5}
+            frame={{ maxWidth: "infinity", alignment: "leading" }}
+          >
+            {detailRows.map((row, idx) => (
+              <HStack key={String(idx)} spacing={6} alignment="center" frame={{ maxWidth: "infinity" }}>
+                <Text font={10} foregroundStyle={THEME.dim} lineLimit={1}>
+                  {row.label}
+                </Text>
+                <Spacer minLength={4} />
+                <Text
+                  font={11}
+                  fontWeight="semibold"
+                  foregroundStyle={row.color || THEME.text}
+                  monospacedDigit
+                  lineLimit={1}
+                  minScaleFactor={0.68}
+                >
+                  {row.value}
+                </Text>
+              </HStack>
+            ))}
+          </VStack>
+        </HStack>
+
+        <Spacer minLength={0} />
+      </VStack>
+    )
+  }
+
+  // ── 小号：紧凑防截断布局 ──
   return (
     <VStack
       alignment="leading"
       spacing={0}
-      padding={{ top: 14, bottom: 12, leading: 14, trailing: 14 }}
+      padding={{ top: 12, bottom: 11, leading: 13, trailing: 13 }}
       widgetBackground={THEME.bg}
     >
-      {/* 顶栏：字标或 图标+标题 + 纯轻量刷新图标 */}
-      <HStack spacing={6} alignment="center" frame={{ height: 18 }}>
-        {data.wordmarkImage && !data.iconImage ? (
-          <Image
-            image={data.wordmarkImage}
-            resizable={true}
-            frame={{ width: Math.round(19 * (248 / 57)), height: 19 }}
-          />
-        ) : (
-          <HStack spacing={5} alignment="center">
-            <BrandHeaderIcon
-              iconName={data.iconName}
-              iconColor={data.iconColor}
-              iconImage={data.iconImage}
-              svgCode={data.svgCode}
-              size={isWorkBuddy ? 18 : 16}
-            />
-            {data.brandTitle ? (
-              <Text
-                font={13}
-                fontWeight="bold"
-                foregroundStyle={data.brandTitleColor || THEME.text}
-                lineLimit={1}
-                minScaleFactor={0.8}
-                allowsTightening={true}
-              >
-                {data.brandTitle}
-              </Text>
-            ) : null}
-          </HStack>
-        )}
-        <Spacer />
+      {/* 顶栏 */}
+      <HStack spacing={5} alignment="center" frame={{ height: 20 }}>
+        <BrandHeaderIcon
+          iconName={data.iconName}
+          iconColor={data.iconColor}
+          iconImage={data.iconImage}
+          svgCode={data.svgCode}
+          size={isWorkBuddy ? 16 : 15}
+        />
+        <Text
+          font={12.5}
+          fontWeight="bold"
+          foregroundStyle={data.brandTitleColor || THEME.text}
+          lineLimit={1}
+          minScaleFactor={0.75}
+          allowsTightening={true}
+        >
+          {data.brandTitle}
+        </Text>
+        <Spacer minLength={3} />
         <RefreshButton serviceId={data.serviceId} />
       </HStack>
 
-      <Spacer minLength={7} />
+      <Spacer minLength={5} />
 
       {/* 标签 */}
-      <Text font={10.5} fontWeight="medium" foregroundStyle={THEME.dim}>
+      <Text font={10} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
         {data.mainLabel}
       </Text>
 
       {/* 主大数值 */}
       <HStack alignment="lastTextBaseline" spacing={2}>
         {data.prefix ? (
-          <Text font={19} fontWeight="bold" foregroundStyle={mainNumColor}>
+          <Text font={17} fontWeight="bold" foregroundStyle={mainNumColor} lineLimit={1}>
             {data.prefix}
           </Text>
         ) : null}
         <Text
-          font={isWorkBuddy ? 26 : 27}
+          font={25}
           fontWeight="bold"
           foregroundStyle={mainNumColor}
           monospacedDigit
           lineLimit={1}
+          minScaleFactor={0.5}
         >
           {data.mainValue}
         </Text>
-        {isCpamp && (
-          <Text
-            font={14}
-            fontWeight="bold"
-            foregroundStyle={THEME.orange}
-            monospacedDigit
-          >
-            {` ${data.costStr || "$85.06"}`}
-          </Text>
-        )}
       </HStack>
 
-      <Spacer minLength={isWorkBuddy ? 9 : 7} />
+      <Spacer minLength={6} />
 
-      {/* Magpie：缓存命中单独放到进度条行；其它卡片保持原布局 */}
-      <HStack spacing={6} alignment="center">
+      {/* 进度条行 */}
+      <HStack spacing={5} alignment="center" frame={{ maxWidth: "infinity" }}>
         {isMagpie ? (
           <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
-            缓存命中
+            缓存
           </Text>
         ) : null}
-        <ProgressBar value={data.progressPct} color={pColor} height={4.5} />
-        <Text font={10.5} fontWeight="bold" foregroundStyle={pColor} monospacedDigit>
-          {`${Math.round(data.progressPct * 10) / 10}%`}
+        <ProgressBar value={data.progressPct} color={pColor} height={4} />
+        <Text
+          font={10}
+          fontWeight="bold"
+          foregroundStyle={pColor}
+          monospacedDigit
+          lineLimit={1}
+          minScaleFactor={0.8}
+        >
+          {pctText}
         </Text>
       </HStack>
 
-      <Spacer minLength={isWorkBuddy ? 8 : 7} />
+      <Spacer minLength={6} />
 
-      {/* 中间统计行 */}
-      <HStack spacing={6} alignment="center">
-        {isWorkBuddy ? (
-          <>
-            <HStack spacing={3} alignment="center">
-              <Text font={10} foregroundStyle={THEME.dim} lineLimit={1}>{data.subLabel1 || "已签"}</Text>
-              <Text font={10.5} fontWeight="bold" foregroundStyle={THEME.green} monospacedDigit lineLimit={1}>
-                {data.subValue1}
-              </Text>
-            </HStack>
-            <Spacer />
-            <HStack spacing={3} alignment="center">
-              <Text font={10} foregroundStyle={THEME.dim} lineLimit={1}>{data.subLabel2 || "已用"}</Text>
-              <Text font={10.5} fontWeight="bold" foregroundStyle={THEME.orange} monospacedDigit lineLimit={1}>
-                {data.subValue2}
-              </Text>
-            </HStack>
-          </>
-        ) : isDeepSeek ? (
-          <HStack spacing={0} alignment="center" frame={{ maxWidth: "infinity" }}>
-            <HStack spacing={3} alignment="center">
-              <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1}>
-                {data.subLabel1 || "状态"}
-              </Text>
-              <Text font={10} fontWeight="medium" foregroundStyle={THEME.green} lineLimit={1}>
-                {data.subValue1 || "正常"}
-              </Text>
-            </HStack>
-            <Spacer />
-            <HStack spacing={3} alignment="center">
-              <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1}>
-                {data.subLabel2 || "近7日消费"}
-              </Text>
-              <Text
-                font={10}
-                fontWeight="semibold"
-                foregroundStyle={THEME.text}
-                monospacedDigit
-                lineLimit={1}
-                minScaleFactor={0.75}
-              >
-                {data.subValue2}
-              </Text>
-            </HStack>
-          </HStack>
-        ) : isMagpie ? (
-          <HStack spacing={0} alignment="center" frame={{ maxWidth: "infinity" }}>
-            <HStack spacing={3} alignment="center">
-              <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1}>
-                {data.subLabel1 || "已用"}
-              </Text>
-              <Text font={10} fontWeight="bold" foregroundStyle={THEME.orange} monospacedDigit lineLimit={1}>
-                {data.subValue1 || "--"}
-              </Text>
-            </HStack>
-            <Spacer />
-            <HStack spacing={3} alignment="center">
-              <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1}>
-                {data.subLabel2 || "重置"}
-              </Text>
-              <Text font={10} fontWeight="semibold" foregroundStyle={THEME.text} monospacedDigit lineLimit={1} minScaleFactor={0.7}>
-                {data.subValue2 || "--"}
-              </Text>
-            </HStack>
-          </HStack>
-        ) : (
-          <>
-            <HStack spacing={3} alignment="center">
-              <Text font={10} foregroundStyle={THEME.dim} lineLimit={1}>成功</Text>
-              <Text font={10.5} fontWeight="bold" foregroundStyle={THEME.dim} monospacedDigit lineLimit={1}>
-                {data.subValue1 || "893"}
-              </Text>
-            </HStack>
-            <Spacer />
-            <HStack spacing={3} alignment="center">
-              <Text font={10} foregroundStyle={THEME.dim} lineLimit={1}>失败</Text>
-              <Text font={10.5} fontWeight="bold" foregroundStyle={THEME.red} monospacedDigit lineLimit={1}>
-                {data.subValue2 || "63"}
-              </Text>
-            </HStack>
-          </>
-        )}
+      {/* 统计双项行 */}
+      <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
+        <HStack spacing={3} alignment="center">
+          <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1}>
+            {data.subLabel1 || (isWorkBuddy ? "今日" : "请求")}
+          </Text>
+          <Text
+            font={10}
+            fontWeight="bold"
+            foregroundStyle={isWorkBuddy ? THEME.green : THEME.blue}
+            monospacedDigit
+            lineLimit={1}
+            minScaleFactor={0.7}
+          >
+            {data.subValue1 || "--"}
+          </Text>
+        </HStack>
+        <Spacer minLength={4} />
+        <HStack spacing={3} alignment="center">
+          <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1}>
+            {data.subLabel2 || (isWorkBuddy ? "已用" : "成功率")}
+          </Text>
+          <Text
+            font={10}
+            fontWeight="bold"
+            foregroundStyle={isWorkBuddy ? THEME.orange : THEME.green}
+            monospacedDigit
+            lineLimit={1}
+            minScaleFactor={0.7}
+          >
+            {data.subValue2 || "--"}
+          </Text>
+        </HStack>
       </HStack>
 
-      <Spacer minLength={isWorkBuddy ? 6 : 0} />
+      <Spacer minLength={5} />
 
-      {/* 底栏 */}
-      <HStack spacing={2} alignment="center" frame={{ maxWidth: "infinity" }}>
+      {/* 底栏：精简时间格式，留出充足宽度给摘要 */}
+      <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
         <Text
           font={8.5}
-          fontWeight={isDeepSeek ? "medium" : "regular"}
-          foregroundStyle={isDeepSeek ? THEME.green : THEME.dim}
+          foregroundStyle={THEME.dim}
           lineLimit={1}
-          minScaleFactor={0.75}
+          minScaleFactor={0.62}
         >
-          {data.footerLeft}
+          {data.footerLeft || "--"}
         </Text>
         <Spacer minLength={4} />
         <Text
@@ -361,9 +474,8 @@ export function MetricBalanceCard({ data }: { data: MetricBalanceData }) {
           foregroundStyle={THEME.dim}
           monospacedDigit
           lineLimit={1}
-          minScaleFactor={0.8}
         >
-          {`更新于 ${formatTime(data.updatedAt)}`}
+          {formatTime(data.updatedAt)}
         </Text>
       </HStack>
     </VStack>
@@ -371,7 +483,7 @@ export function MetricBalanceCard({ data }: { data: MetricBalanceData }) {
 }
 
 // ═════════════════════════════════════════════════════════════════
-// IP 检测卡片（对齐 NetworkInfo.sgmodule，支持小号 / 中号尺寸）
+// 2. IP 与订阅卡片（小号纯净 IP + 中号双栏底栏集成机场流量）
 // ═════════════════════════════════════════════════════════════════
 function purityColor(level: IpCardData["purityLevel"]) {
   if (level === "safe") return THEME.green
@@ -388,7 +500,20 @@ function formatOrgAsn(isp: string, asn: string): string {
   return o || a || "--"
 }
 
-export function IpCard({ data, family }: { data: IpCardData; family?: string }) {
+function shortSubName(name: string): string {
+  const s = (name || "").trim() || "订阅"
+  return s.length > 8 ? s.slice(0, 8) + "…" : s
+}
+
+export function IpCard({
+  data,
+  sub,
+  family,
+}: {
+  data: IpCardData
+  sub?: SubCardData | null
+  family?: string
+}) {
   const widgetFamily = family || (Widget as any).family || "systemSmall"
   const wide = widgetFamily === "systemMedium" || widgetFamily === "systemLarge"
   const { markIP } = getIpSettings()
@@ -421,7 +546,10 @@ export function IpCard({ data, family }: { data: IpCardData; family?: string }) 
   const originColor =
     originTag === "原生"
       ? THEME.green
-      : originTag === "广播" || originTag.includes("VPN") || originTag.includes("代理") || originTag === "出口分流"
+      : originTag === "广播" ||
+          originTag.includes("VPN") ||
+          originTag.includes("代理") ||
+          originTag === "出口分流"
         ? THEME.yellow
         : originTag.includes("滥用") || originTag.includes("Tor")
           ? THEME.red
@@ -444,7 +572,7 @@ export function IpCard({ data, family }: { data: IpCardData; family?: string }) 
         ? `${Math.round(data.riskValue)}% 风险`
         : "未评分"
 
-  // ── 中号 / 大号卡片：左直连(含入口) + 右落地 + 顶栏策略与纯净度 ──
+  // ── 中号 / 大号卡片：双栏直连与落地 + 底栏集成机场流量条 ──
   if (wide) {
     const directMeta = [
       data.directPlace ? `🇨🇳 ${data.directPlace}` : "",
@@ -452,22 +580,33 @@ export function IpCard({ data, family }: { data: IpCardData; family?: string }) 
     ]
       .filter(Boolean)
       .join(" · ")
-    const entranceMeta = [data.entrancePlace, data.entranceIsp].filter(Boolean).join(" · ")
+    const attrCompact = [lineType, originTag !== "--" ? originTag : ""].filter(Boolean).join(" · ")
     const sourceBadge =
       data.puritySource === "ipapi"
         ? "ipapi.is"
         : data.puritySource === "mismatch"
-          ? data.note || "IPPure 出口不同"
+          ? data.note || "出口不同"
           : data.note
+
+    const hasSubBar = Boolean(sub)
+    const subPct = sub ? Math.round(sub.pct * 10) / 10 : 0
+    const subColor = sub ? remainColor(100 - sub.pct) : THEME.blue
+    const subRemain = sub && sub.totalBytes > 0 ? `剩 ${fmtGB(sub.remainBytes)}G` : "待更新"
+    const subRight =
+      sub && sub.daysToReset > 0
+        ? `${sub.daysToReset}天重置`
+        : sub && sub.expireText
+          ? `到期 ${sub.expireText.slice(5)}`
+          : formatTime(data.updatedAt)
 
     return (
       <VStack
         alignment="leading"
         spacing={0}
-        padding={{ top: 12, bottom: 11, leading: 15, trailing: 15 }}
+        padding={{ top: 11, bottom: 10, leading: 14, trailing: 14 }}
         widgetBackground={THEME.bg}
       >
-        {/* 顶栏：代理策略名 + 纯净度状态 + 刷新 */}
+        {/* 顶栏：策略名 + 纯净度 + 刷新 */}
         <HStack spacing={6} alignment="center" frame={{ height: 20 }}>
           <Image
             systemName={data.policyName ? "shield.lefthalf.filled" : "globe"}
@@ -475,24 +614,24 @@ export function IpCard({ data, family }: { data: IpCardData; family?: string }) 
             foregroundStyle={vpnColor}
           />
           <Text
-            font={12.5}
+            font={11.5}
             fontWeight="bold"
-            foregroundStyle={data.policyName ? THEME.text : vpnColor}
+            foregroundStyle={THEME.text}
             lineLimit={1}
             minScaleFactor={0.65}
           >
-            {data.policyName ? `代理策略: ${data.policyName}` : fallbackStatus}
+            {topTitle}
           </Text>
           <Spacer minLength={6} />
           <HStack spacing={4} alignment="center">
             <Circle fill={pColor} frame={{ width: 6, height: 6 }} />
             <Text
-              font={10.5}
+              font={10}
               fontWeight="bold"
               foregroundStyle={pColor}
               monospacedDigit
               lineLimit={1}
-              minScaleFactor={0.8}
+              minScaleFactor={0.78}
             >
               {purityText}
             </Text>
@@ -500,92 +639,96 @@ export function IpCard({ data, family }: { data: IpCardData; family?: string }) 
           <RefreshButton serviceId="ip" />
         </HStack>
 
-        <Spacer minLength={7} />
+        <Spacer minLength={6} />
 
-        {/* 主体双栏：左直连/入口，右真实落地 */}
+        {/* 主体双栏（严格 4 行，防裁底） */}
         <HStack spacing={12} alignment="top" frame={{ maxWidth: "infinity" }}>
-          {/* 左栏：国内直连 + 入口或状态 */}
+          {/* 左栏：国内直连 + 入口 / 链路 */}
           <VStack
             alignment="leading"
-            spacing={3}
+            spacing={2.5}
             frame={{ maxWidth: "infinity", alignment: "leading" }}
           >
-            <Text font={9.5} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
+            <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
               国内直连
             </Text>
             <Text
-              font={13.5}
+              font={13}
               fontWeight="bold"
               monospacedDigit
               foregroundStyle={THEME.text}
               lineLimit={1}
-              minScaleFactor={0.6}
+              minScaleFactor={0.58}
             >
               {data.directIp ? fmtIp(data.directIp) : "--"}
             </Text>
             <Text
-              font={10}
+              font={9.5}
               foregroundStyle={THEME.muted}
               lineLimit={1}
-              minScaleFactor={0.65}
+              minScaleFactor={0.62}
             >
               {directMeta || "--"}
             </Text>
             {data.entranceIp ? (
-              <VStack alignment="leading" spacing={1} padding={{ top: 2 }}>
-                <Text
-                  font={9.5}
-                  foregroundStyle={THEME.blue}
-                  monospacedDigit
-                  lineLimit={1}
-                  minScaleFactor={0.65}
-                >
-                  {`入口 ${fmtIp(data.entranceIp)}`}
-                </Text>
-                {entranceMeta ? (
-                  <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
-                    {entranceMeta}
-                  </Text>
-                ) : null}
-              </VStack>
+              <Text
+                font={9}
+                foregroundStyle={THEME.blue}
+                monospacedDigit
+                lineLimit={1}
+                minScaleFactor={0.58}
+              >
+                {`入口 ${fmtIp(data.entranceIp)}${data.entrancePlace ? ` · ${data.entrancePlace}` : ""}`}
+              </Text>
+            ) : data.ippureMismatchIp ? (
+              <Text
+                font={9}
+                foregroundStyle={THEME.yellow}
+                monospacedDigit
+                lineLimit={1}
+                minScaleFactor={0.58}
+              >
+                {`IPPure ${fmtIp(data.ippureMismatchIp)}`}
+              </Text>
             ) : (
-              <VStack alignment="leading" spacing={1} padding={{ top: 2 }}>
-                <Text font={9.5} fontWeight="medium" foregroundStyle={vpnColor} lineLimit={1}>
-                  {`链路 · ${fallbackStatus}`}
-                </Text>
-                {data.ippureMismatchIp ? (
-                  <Text
-                    font={8.5}
-                    foregroundStyle={THEME.yellow}
-                    monospacedDigit
-                    lineLimit={1}
-                    minScaleFactor={0.65}
-                  >
-                    {`IPPure ${fmtIp(data.ippureMismatchIp)}`}
-                  </Text>
-                ) : null}
-              </VStack>
+              <Text font={9} fontWeight="medium" foregroundStyle={vpnColor} lineLimit={1}>
+                {`链路 · ${fallbackStatus}`}
+              </Text>
             )}
           </VStack>
 
-          {/* 细分隔线 */}
+          {/* 细竖分隔线 */}
           <RoundedRectangle
             fill={THEME.border}
             cornerRadius={0.5}
-            frame={{ width: 1, height: 68 }}
+            frame={{ width: 1, height: 56 }}
           />
 
-          {/* 右栏：真实落地 IP / 位置 / 运营商(ASN) */}
+          {/* 右栏：代理落地 */}
           <VStack
             alignment="leading"
-            spacing={3}
+            spacing={2.5}
             frame={{ maxWidth: "infinity", alignment: "leading" }}
           >
-            <Text font={9.5} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
-              代理落地
-            </Text>
+            <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
+              <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
+                代理落地
+              </Text>
+              <Spacer minLength={2} />
+              {attrCompact && attrCompact !== "--" ? (
+                <Text
+                  font={9}
+                  fontWeight="bold"
+                  foregroundStyle={lineColor}
+                  lineLimit={1}
+                  minScaleFactor={0.65}
+                >
+                  {attrCompact}
+                </Text>
+              ) : null}
+            </HStack>
             <Text
-              font={15.5}
+              font={14.5}
               fontWeight="bold"
               monospacedDigit
               foregroundStyle={THEME.text}
@@ -595,7 +738,7 @@ export function IpCard({ data, family }: { data: IpCardData; family?: string }) 
               {fmtIp(data.ip)}
             </Text>
             <HStack spacing={4} alignment="center">
-              <Text font={11}>{flag || "📍"}</Text>
+              <Text font={10.5}>{flag || "📍"}</Text>
               <Text
                 font={10.5}
                 fontWeight="semibold"
@@ -610,61 +753,126 @@ export function IpCard({ data, family }: { data: IpCardData; family?: string }) 
               font={9.5}
               foregroundStyle={THEME.muted}
               lineLimit={1}
-              minScaleFactor={0.6}
+              minScaleFactor={0.58}
             >
               {orgAsn}
             </Text>
           </VStack>
         </HStack>
 
-        <Spacer minLength={6} />
+        <Spacer minLength={5} />
 
-        {/* 底栏：属性标签 + 来源提示 + 更新时间 */}
-        <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
-          <Text font={10} fontWeight="bold" foregroundStyle={lineColor} lineLimit={1}>
-            {lineType}
-          </Text>
-          {originTag && originTag !== "--" ? (
-            <>
-              <Text font={10} foregroundStyle={THEME.dim}>·</Text>
-              <Text
-                font={10}
-                fontWeight="bold"
-                foregroundStyle={originColor}
-                lineLimit={1}
-                minScaleFactor={0.75}
-              >
-                {originTag}
-              </Text>
-            </>
-          ) : null}
-          {sourceBadge ? (
-            <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
-              {`(${sourceBadge})`}
+        {/* 底栏分隔线 */}
+        <RoundedRectangle
+          fill={THEME.border}
+          cornerRadius={0.25}
+          frame={{ maxWidth: "infinity", height: 0.6 }}
+        />
+
+        {/* 底栏：已配机场则展示集成流量条，未配则展示属性与更新时间 */}
+        {hasSubBar && sub ? (
+          <HStack
+            spacing={6}
+            alignment="center"
+            padding={{ top: 5 }}
+            frame={{ maxWidth: "infinity" }}
+          >
+            <Image
+              systemName="paperplane.fill"
+              font={{ name: "system", size: 9.5 }}
+              foregroundStyle={THEME.blue}
+            />
+            <Text
+              font={9.5}
+              fontWeight="semibold"
+              foregroundStyle={THEME.text}
+              lineLimit={1}
+              minScaleFactor={0.7}
+            >
+              {shortSubName(sub.name)}
             </Text>
-          ) : null}
-          <Spacer minLength={4} />
-          <Text font={8.5} foregroundStyle={THEME.dim} monospacedDigit lineLimit={1}>
-            {`更新于 ${formatTime(data.updatedAt)}`}
-          </Text>
-        </HStack>
+            <Text
+              font={9.5}
+              fontWeight="bold"
+              foregroundStyle={THEME.blue}
+              monospacedDigit
+              lineLimit={1}
+              minScaleFactor={0.75}
+            >
+              {subRemain}
+            </Text>
+            <ProgressBar value={sub.pct} color={subColor} height={4} />
+            <Text
+              font={9}
+              fontWeight="bold"
+              foregroundStyle={subColor}
+              monospacedDigit
+              lineLimit={1}
+            >
+              {`${Math.round(subPct)}%`}
+            </Text>
+            <Text
+              font={8.5}
+              foregroundStyle={THEME.dim}
+              monospacedDigit
+              lineLimit={1}
+              minScaleFactor={0.75}
+            >
+              {subRight}
+            </Text>
+          </HStack>
+        ) : (
+          <HStack
+            spacing={4}
+            alignment="center"
+            padding={{ top: 5 }}
+            frame={{ maxWidth: "infinity" }}
+          >
+            <Text font={9.5} fontWeight="bold" foregroundStyle={lineColor} lineLimit={1}>
+              {lineType}
+            </Text>
+            {originTag && originTag !== "--" ? (
+              <>
+                <Text font={9.5} foregroundStyle={THEME.dim}>·</Text>
+                <Text
+                  font={9.5}
+                  fontWeight="bold"
+                  foregroundStyle={originColor}
+                  lineLimit={1}
+                  minScaleFactor={0.75}
+                >
+                  {originTag}
+                </Text>
+              </>
+            ) : null}
+            {sourceBadge ? (
+              <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
+                {`(${sourceBadge})`}
+              </Text>
+            ) : null}
+            <Spacer minLength={4} />
+            <Text font={8.5} foregroundStyle={THEME.dim} monospacedDigit lineLimit={1}>
+              {`更新于 ${formatTime(data.updatedAt)}`}
+            </Text>
+          </HStack>
+        )}
       </VStack>
     )
   }
 
-  // ── 小号卡片：紧凑展示策略名 / 落地 IP / 归属 / 运营商 / 属性与纯净度 ──
+  // ── 小号卡片：保持纯净紧凑，绝不拥挤 ──
   return (
     <VStack
       alignment="leading"
       spacing={0}
-      padding={{ top: 12, bottom: 11, leading: 14, trailing: 14 }}
+      padding={{ top: 11, bottom: 10, leading: 13, trailing: 13 }}
       widgetBackground={THEME.bg}
     >
       {/* 顶栏 */}
-      <HStack spacing={5} alignment="center" frame={{ height: 18 }}>
+      <HStack spacing={5} alignment="center" frame={{ height: 20 }}>
         <Image
           systemName={data.policyName ? "shield.lefthalf.filled" : "globe"}
-          font={{ name: "system", size: 11.5 }}
+          font={{ name: "system", size: 11 }}
           foregroundStyle={vpnColor}
         />
         <Text
@@ -672,7 +880,7 @@ export function IpCard({ data, family }: { data: IpCardData; family?: string }) 
           fontWeight="bold"
           foregroundStyle={data.policyName ? THEME.text : vpnColor}
           lineLimit={1}
-          minScaleFactor={0.65}
+          minScaleFactor={0.62}
         >
           {topTitle}
         </Text>
@@ -684,7 +892,7 @@ export function IpCard({ data, family }: { data: IpCardData; family?: string }) 
 
       {/* 真实落地 IP */}
       <Text
-        font={19}
+        font={18}
         fontWeight="bold"
         monospacedDigit
         foregroundStyle={THEME.text}
@@ -698,13 +906,13 @@ export function IpCard({ data, family }: { data: IpCardData; family?: string }) 
 
       {/* 归属地 */}
       <HStack spacing={4} alignment="center">
-        <Text font={12}>{flag || "📍"}</Text>
+        <Text font={11.5}>{flag || "📍"}</Text>
         <Text
           font={11}
           fontWeight="semibold"
           foregroundStyle={THEME.text}
           lineLimit={1}
-          minScaleFactor={0.6}
+          minScaleFactor={0.62}
         >
           {place || "--"}
         </Text>
@@ -721,38 +929,53 @@ export function IpCard({ data, family }: { data: IpCardData; family?: string }) 
 
       {/* 底栏：线路类型 + 来源/标记 + 纯净度 */}
       <HStack spacing={3} alignment="center" frame={{ maxWidth: "infinity" }}>
-        <Text font={10} fontWeight="bold" foregroundStyle={lineColor} lineLimit={1}>
+        <Text
+          font={9.5}
+          fontWeight="bold"
+          foregroundStyle={lineColor}
+          lineLimit={1}
+          minScaleFactor={0.75}
+        >
           {lineType}
         </Text>
         {originTag && originTag !== "--" ? (
           <>
-            <Text font={10} foregroundStyle={THEME.dim}>·</Text>
+            <Text font={9.5} foregroundStyle={THEME.dim}>·</Text>
             <Text
-              font={10}
+              font={9.5}
               fontWeight="bold"
               foregroundStyle={originColor}
               lineLimit={1}
-              minScaleFactor={0.75}
+              minScaleFactor={0.7}
             >
               {originTag}
             </Text>
           </>
         ) : null}
-        <Spacer minLength={2} />
+        <Spacer minLength={3} />
         {data.puritySource === "ippure" && data.riskValue >= 0 ? (
-          <>
-            <Text font={10.5} fontWeight="bold" foregroundStyle={pColor} monospacedDigit>
+          <HStack spacing={1.5} alignment="lastTextBaseline">
+            <Text
+              font={10}
+              fontWeight="bold"
+              foregroundStyle={pColor}
+              monospacedDigit
+              lineLimit={1}
+              minScaleFactor={0.78}
+            >
               {`${Math.round(data.riskValue)}%`}
             </Text>
-            <Text font={8} foregroundStyle={THEME.dim}>风险</Text>
-          </>
+            <Text font={8} foregroundStyle={THEME.dim} lineLimit={1}>
+              风险
+            </Text>
+          </HStack>
         ) : (
           <Text
             font={9.5}
             fontWeight="bold"
             foregroundStyle={pColor}
             lineLimit={1}
-            minScaleFactor={0.75}
+            minScaleFactor={0.7}
           >
             {purityText}
           </Text>
@@ -762,98 +985,17 @@ export function IpCard({ data, family }: { data: IpCardData; family?: string }) 
   )
 }
 
-export function SubCard({ data }: { data: SubCardData }) {
-  const pColor = remainColor(100 - data.pct)
-  const remainTxt = data.totalBytes > 0 ? fmtGB(data.remainBytes) : "--"
-  const dailyTxt = data.ok ? `${fmtGB(data.dailyBytes)} GB` : "--"
-  const expireTxt = data.expireText || "--"
-
-  return (
-    <VStack
-      alignment="leading"
-      spacing={0}
-      padding={{ top: 14, bottom: 12, leading: 14, trailing: 14 }}
-      widgetBackground={THEME.bg}
-    >
-      <HStack spacing={6} alignment="center" frame={{ height: 18 }}>
-        <Image
-          systemName="paperplane.fill"
-          font={{ name: "system", size: 14 }}
-          foregroundStyle={THEME.blue}
-        />
-        <Text
-          font={13}
-          fontWeight="bold"
-          foregroundStyle={THEME.text}
-          lineLimit={1}
-          minScaleFactor={0.6}
-        >
-          {data.name || "机场订阅"}
-        </Text>
-        <Spacer minLength={4} />
-        <Text font={8} foregroundStyle={THEME.dim} lineLimit={1} monospacedDigit>
-          {`更新于 ${formatTime(data.updatedAt)}`}
-        </Text>
-        <RefreshButton serviceId="sub" />
-      </HStack>
-
-      <Spacer minLength={9} />
-
-      <Text font={10.5} fontWeight="medium" foregroundStyle={THEME.dim}>
-        剩余流量
-      </Text>
-      <HStack alignment="lastTextBaseline" spacing={2}>
-        <Text font={30} fontWeight="bold" foregroundStyle={THEME.blue} monospacedDigit lineLimit={1}>
-          {remainTxt}
-        </Text>
-        <Text font={13} fontWeight="bold" foregroundStyle={THEME.blue}>GB</Text>
-      </HStack>
-
-      <Spacer minLength={9} />
-
-      <HStack spacing={6} alignment="center">
-        <ProgressBar value={data.pct} color={pColor} height={4.5} />
-        <Text font={10.5} fontWeight="bold" foregroundStyle={pColor} monospacedDigit>
-          {`${Math.round(data.pct * 10) / 10}%`}
-        </Text>
-      </HStack>
-
-      <Spacer minLength={7} />
-
-      <HStack spacing={4} alignment="center">
-        <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1}>日均</Text>
-        <Text font={10} fontWeight="bold" foregroundStyle={THEME.green} monospacedDigit lineLimit={1} minScaleFactor={0.8}>
-          {dailyTxt}
-        </Text>
-        <Spacer />
-        <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1}>重置</Text>
-        <Text font={10} fontWeight="bold" foregroundStyle={THEME.text} monospacedDigit lineLimit={1}>
-          {data.daysToReset > 0 ? `${data.daysToReset}` : "--"}
-        </Text>
-      </HStack>
-
-      <Spacer minLength={4} />
-
-      <HStack spacing={2} alignment="center" frame={{ maxWidth: "infinity" }}>
-        <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1}>
-          {data.totalBytes > 0 ? `总量 ${fmtGB(data.totalBytes)} GB · 已用 ${Math.round(data.pct)}%` : "等待订阅数据"}
-        </Text>
-        <Spacer minLength={4} />
-        <Text font={8.5} foregroundStyle={THEME.dim} monospacedDigit lineLimit={1}>
-          {data.expireText ? `到期 ${data.expireText}` : ""}
-        </Text>
-      </HStack>
-    </VStack>
-  )
-}
-
-export function CalendarCard() {
+// ═════════════════════════════════════════════════════════════════
+// 3. 日历卡片（小号按 5/6 行自适应防裁底 + 中号两周带农历/节日）
+// ═════════════════════════════════════════════════════════════════
+export function CalendarCard({ family }: { family?: string } = {}) {
   const data: CalendarData = buildCalendar()
-  const family = (Widget as any).family || "systemSmall"
-  const wide = family === "systemMedium" || family === "systemLarge"
+  const widgetFamily = family || (Widget as any).family || "systemSmall"
+  const wide = widgetFamily === "systemMedium" || widgetFamily === "systemLarge"
   const weekNames = ["日", "一", "二", "三", "四", "五", "六"]
-  // 小号放当月网格，6 行时会挤，字号跟着行数收一点
-  const smallTight = !wide && data.monthGrid.length >= 5
+  const rows = wide ? data.weeks : data.monthGrid
+  const sixRows = !wide && rows.length >= 6
+  const fiveRows = !wide && rows.length === 5
 
   const subColor = (c: DayCell) =>
     c.kind === "holiday" ? THEME.red : c.kind === "term" ? THEME.blue : THEME.dim
@@ -862,17 +1004,40 @@ export function CalendarCard() {
     if (c.empty) {
       return <VStack spacing={0} frame={{ maxWidth: "infinity" }} />
     }
+    const dayFont = wide ? 15.5 : sixRows ? 11 : fiveRows ? 12 : 13
     return (
-      <VStack spacing={wide ? 1 : 0} alignment="center" frame={{ maxWidth: "infinity" }}>
-        <Text
-          font={wide ? 16 : smallTight ? 12 : 13}
-          fontWeight={c.isToday ? "bold" : "regular"}
-          foregroundStyle={c.isToday ? THEME.red : c.isWeekend ? THEME.dim : THEME.text}
-          monospacedDigit
-          lineLimit={1}
-        >
-          {String(c.day)}
-        </Text>
+      <VStack
+        spacing={wide ? 1 : 0}
+        alignment="center"
+        frame={{ maxWidth: "infinity" }}
+      >
+        {c.isToday ? (
+          <ZStack frame={{ width: wide ? 24 : sixRows ? 16 : 18, height: wide ? 21 : sixRows ? 14 : 16 }}>
+            <RoundedRectangle
+              fill={{ light: "rgba(255,138,128,0.22)", dark: "rgba(255,138,128,0.24)" } as any}
+              cornerRadius={6}
+            />
+            <Text
+              font={dayFont}
+              fontWeight="bold"
+              foregroundStyle={THEME.red}
+              monospacedDigit
+              lineLimit={1}
+            >
+              {String(c.day)}
+            </Text>
+          </ZStack>
+        ) : (
+          <Text
+            font={dayFont}
+            fontWeight="regular"
+            foregroundStyle={c.isWeekend ? THEME.dim : THEME.text}
+            monospacedDigit
+            lineLimit={1}
+          >
+            {String(c.day)}
+          </Text>
+        )}
         {showSub && c.sub ? (
           <Text
             font={9}
@@ -887,34 +1052,48 @@ export function CalendarCard() {
     )
   }
 
-  const rows = wide ? data.weeks : data.monthGrid
-
   return (
     <VStack
       alignment="leading"
       spacing={0}
-      padding={{ top: 13, bottom: 11, leading: 14, trailing: 14 }}
+      padding={
+        wide
+          ? { top: 12, bottom: 11, leading: 15, trailing: 15 }
+          : sixRows
+            ? { top: 9, bottom: 8, leading: 10, trailing: 10 }
+            : { top: 11, bottom: 10, leading: 12, trailing: 12 }
+      }
       widgetBackground={THEME.bg}
     >
       {/* 顶栏 */}
-      <HStack spacing={6} alignment="center" frame={{ height: 16 }}>
-        <Text font={17} fontWeight="bold" foregroundStyle={THEME.blue} lineLimit={1}>
+      <HStack spacing={6} alignment="center" frame={{ height: sixRows ? 15 : 17 }}>
+        <Text
+          font={wide ? 17 : sixRows ? 14.5 : 16}
+          fontWeight="bold"
+          foregroundStyle={THEME.blue}
+          lineLimit={1}
+        >
           {data.monthLabel}
         </Text>
-        <Spacer />
-        <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.75}>
-          {wide ? `${data.lunarFull}  ·  ${data.year}  ·  第${data.weekNo}周` : data.lunarFull}
+        <Spacer minLength={4} />
+        <Text
+          font={wide ? 10 : sixRows ? 9 : 9.5}
+          foregroundStyle={THEME.dim}
+          lineLimit={1}
+          minScaleFactor={0.72}
+        >
+          {wide ? `${data.lunarFull} · ${data.year} · 第${data.weekNo}周` : data.lunarFull}
         </Text>
       </HStack>
 
-      <Spacer minLength={6} />
+      <Spacer minLength={wide ? 6 : sixRows ? 3 : 5} />
 
       {/* 星期表头 */}
       <HStack spacing={0} alignment="center" frame={{ maxWidth: "infinity" }}>
         {weekNames.map((w, i) => (
           <VStack key={w} spacing={0} alignment="center" frame={{ maxWidth: "infinity" }}>
             <Text
-              font={10}
+              font={wide ? 10.5 : sixRows ? 9 : 9.5}
               fontWeight="medium"
               foregroundStyle={i === 0 || i === 6 ? THEME.blue : THEME.dim}
               lineLimit={1}
@@ -925,10 +1104,14 @@ export function CalendarCard() {
         ))}
       </HStack>
 
-      <Spacer minLength={wide ? 5 : 4} />
+      <Spacer minLength={wide ? 6 : sixRows ? 2 : 3} />
 
       {/* 日期网格 */}
-      <VStack spacing={wide ? 6 : smallTight ? 1.5 : 2.5} alignment="leading" frame={{ maxWidth: "infinity" }}>
+      <VStack
+        spacing={wide ? 7 : sixRows ? 1 : fiveRows ? 2.5 : 4}
+        alignment="leading"
+        frame={{ maxWidth: "infinity" }}
+      >
         {rows.map((row, ri) => (
           <HStack key={String(ri)} spacing={0} alignment="center" frame={{ maxWidth: "infinity" }}>
             {row.map((c, ci) => (

@@ -14,14 +14,14 @@
   },
   "name": "ziyong",
   "icon": "rectangle.3.group.fill",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "remoteResource": null,
   "contributors": [],
   "localizedDescriptions": {
-    "en": "Calendar, Magpie usage, WorkBuddy credits, subscription traffic and IP check widgets.",
-    "zh": "自用小组件合集：日历 / Magpie 今日用量 / WorkBuddy 积分 / 机场订阅流量 / IP 检测"
+    "en": "Calendar, Magpie usage, WorkBuddy credits and IP + subscription widgets (small & medium).",
+    "zh": "自用小组件合集：日历 / Magpie 今日用量 / WorkBuddy 积分 / IP 与机场订阅（均支持小号与中号）"
   },
   "remoteDefinitionId": null,
-  "description": "自用小组件合集：日历 / Magpie 今日用量 / WorkBuddy 积分 / 机场订阅流量 / IP 检测",
+  "description": "自用小组件合集：日历 / Magpie 今日用量 / WorkBuddy 积分 / IP 与机场订阅（均支持小号与中号）",
   "permissions": null
 }

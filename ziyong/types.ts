@@ -185,11 +185,10 @@ export const DEFAULT_MAGPIE: MetricBalanceData = {
   updatedAt: new Date().toISOString(),
 }
 
-// 支持在桌面小组件参数 (Widget.parameter) 中识别的 key 与列表
+// 支持在桌面小组件参数 (Widget.parameter) 中识别的 key 与列表（均支持小号 / 中号）
 export const WIDGET_OPTIONS = [
-  { id: "calendar", name: "日历", desc: "当月/两周日期 + 农历 / 节日 / 节气", defaultFamily: "systemMedium" },
-  { id: "magpie", name: "Magpie", desc: "今日用量看板（总 Tokens / 缓存命中率 / 请求 / 成功率 / 费用）", defaultFamily: "systemSmall" },
-  { id: "sub", name: "机场订阅", desc: "已用流量 / 总量 / 剩余 / 重置日看板", defaultFamily: "systemSmall" },
-  { id: "workbuddy", name: "WorkBuddy", desc: "账号池积分剩余看板（合计积分 / 总额度百分比 / 账号数）", defaultFamily: "systemSmall" },
-  { id: "ip", name: "IP 检测", desc: "支持小号/中号：真实落地、国内直连、Surge 策略名、IPPure / ipapi.is 纯净度", defaultFamily: "systemSmall" },
+  { id: "calendar", name: "日历", desc: "小号当月 / 中号两周 + 农历、节日与节气", defaultFamily: "systemMedium" },
+  { id: "magpie", name: "Magpie", desc: "今日 Tokens、缓存命中率、请求数、成功率与费用", defaultFamily: "systemMedium" },
+  { id: "workbuddy", name: "WorkBuddy", desc: "账号池剩余积分、今日消耗、已用与启用数", defaultFamily: "systemSmall" },
+  { id: "ip", name: "IP 与订阅", desc: "真实落地、策略名与纯净度；中号底栏自动集成机场流量", defaultFamily: "systemMedium" },
 ]
