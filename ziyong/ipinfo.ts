@@ -310,6 +310,14 @@ const CITY_ZH: Record<string, string> = {
   "tsuen wan": "荃湾", "tuen mun": "屯门", "yuen long": "元朗", "fanling": "粉岭",
   "sheung shui": "上水", "sai kung": "西贡", "wong tai sin": "黄大仙", "to kwa wan": "土瓜湾",
   "north point": "北角", "quarry bay": "鲗鱼涌", "chai wan": "柴湾", "sha tau kok": "沙头角",
+  // 台湾
+  "taipei": "台北", "taipei city": "台北", "new taipei": "新北", "taoyuan": "桃园",
+  "taichung": "台中", "tainan": "台南", "kaohsiung": "高雄", "hsinchu": "新竹",
+  "keelung": "基隆", "chiayi": "嘉义", "changhua": "彰化", "hualien": "花莲",
+  "taitung": "台东", "pingtung": "屏东", "yilan": "宜兰", "miaoli": "苗栗",
+  "yunlin": "云林", "nantou": "南投", "penghu": "澎湖", "banqiao": "板桥",
+  "zhonghe": "中和", "xinzhuang": "新庄", "sanchong": "三重", "neihu": "内湖",
+  "xinyi": "信义", "songshan": "松山", "datong": "大同", "zhubei": "竹北",
   // 日本
   "tokyo": "东京", "osaka": "大阪", "nagoya": "名古屋", "yokohama": "横滨",
   "fukuoka": "福冈", "sapporo": "札幌", "kyoto": "京都", "kobe": "神户",
