@@ -505,6 +505,43 @@ function shortSubName(name: string): string {
   return s.length > 8 ? s.slice(0, 8) + "…" : s
 }
 
+function tagPillBg(tone: "green" | "orange" | "yellow" | "blue" | "red" | "dim") {
+  if (tone === "green") return "rgba(92,224,168,0.18)" as any
+  if (tone === "orange" || tone === "yellow") return "rgba(255,198,97,0.18)" as any
+  if (tone === "blue") return "rgba(126,200,255,0.18)" as any
+  if (tone === "red") return "rgba(255,138,128,0.20)" as any
+  return "rgba(255,255,255,0.12)" as any
+}
+
+function TagPill({
+  text,
+  fg,
+  bg,
+  font = 8.5,
+}: {
+  text: string
+  fg: any
+  bg: any
+  font?: number
+}) {
+  return (
+    <Text
+      font={font}
+      fontWeight="bold"
+      foregroundStyle={fg}
+      lineLimit={1}
+      minScaleFactor={0.75}
+      padding={{ top: 1.5, bottom: 1.5, leading: 4.5, trailing: 4.5 }}
+      background={{
+        style: bg,
+        shape: { type: "rect", cornerRadius: 4.5, style: "continuous" },
+      }}
+    >
+      {text}
+    </Text>
+  )
+}
+
 export function IpCard({
   data,
   sub,
@@ -535,23 +572,39 @@ export function IpCard({
               : "safe"
         : "muted"
   const pColor = purityColor(pLevel)
-  const lineColor =
+  const lineTone: "green" | "orange" | "blue" | "dim" =
     lineType === "家宽"
-      ? THEME.green
+      ? "green"
       : lineType === "机房"
+        ? "orange"
+        : lineType === "商宽" || lineType === "移动网络" || lineType === "移动"
+          ? "blue"
+          : "dim"
+  const lineColor =
+    lineTone === "green"
+      ? THEME.green
+      : lineTone === "orange"
         ? THEME.orange
-        : lineType === "商宽"
+        : lineTone === "blue"
           ? THEME.blue
           : THEME.dim
-  const originColor =
+  const originTone: "green" | "yellow" | "red" | "dim" =
     originTag === "原生"
-      ? THEME.green
+      ? "green"
       : originTag === "广播" ||
           originTag.includes("VPN") ||
           originTag.includes("代理") ||
           originTag === "出口分流"
-        ? THEME.yellow
+        ? "yellow"
         : originTag.includes("滥用") || originTag.includes("Tor")
+          ? "red"
+          : "dim"
+  const originColor =
+    originTone === "green"
+      ? THEME.green
+      : originTone === "yellow"
+        ? THEME.yellow
+        : originTone === "red"
           ? THEME.red
           : THEME.dim
 
@@ -571,8 +624,17 @@ export function IpCard({
       : data.riskValue >= 0
         ? `${Math.round(data.riskValue)}% 风险`
         : "未评分"
+  const refreshTime = formatTime(data.updatedAt)
+  const sourceBadge =
+    data.puritySource === "ipapi"
+      ? data.note || "ipapi.is"
+      : data.puritySource === "mismatch"
+        ? data.note || "出口不同"
+        : data.puritySource === "ippure"
+          ? "IPPure"
+          : data.note || ""
 
-  // ── 中号 / 大号卡片：双栏直连与落地 + 底栏集成机场流量条 ──
+  // ── 中号 / 大号卡片：双栏直连与落地 + 胶囊属性 + 底栏集成机场流量条 ──
   if (wide) {
     const directMeta = [
       data.directPlace ? `🇨🇳 ${data.directPlace}` : "",
@@ -580,13 +642,6 @@ export function IpCard({
     ]
       .filter(Boolean)
       .join(" · ")
-    const attrCompact = [lineType, originTag !== "--" ? originTag : ""].filter(Boolean).join(" · ")
-    const sourceBadge =
-      data.puritySource === "ipapi"
-        ? "ipapi.is"
-        : data.puritySource === "mismatch"
-          ? data.note || "出口不同"
-          : data.note
 
     const hasSubBar = Boolean(sub)
     const subPct = sub ? Math.round(sub.pct * 10) / 10 : 0
@@ -597,7 +652,7 @@ export function IpCard({
         ? `${sub.daysToReset}天重置`
         : sub && sub.expireText
           ? `到期 ${sub.expireText.slice(5)}`
-          : formatTime(data.updatedAt)
+          : refreshTime
 
     return (
       <VStack
@@ -643,15 +698,33 @@ export function IpCard({
 
         {/* 主体双栏（严格 4 行，防裁底） */}
         <HStack spacing={12} alignment="top" frame={{ maxWidth: "infinity" }}>
-          {/* 左栏：国内直连 + 入口 / 链路 */}
+          {/* 左栏：国内直连 + 刷新时间 + 入口 / 链路 */}
           <VStack
             alignment="leading"
             spacing={2.5}
             frame={{ maxWidth: "infinity", alignment: "leading" }}
           >
-            <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
-              国内直连
-            </Text>
+            <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
+              <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
+                国内直连
+              </Text>
+              <Spacer minLength={4} />
+              <HStack spacing={2.5} alignment="center">
+                <Image
+                  systemName="clock"
+                  font={{ name: "system", size: 8 }}
+                  foregroundStyle={THEME.dim}
+                />
+                <Text
+                  font={8.5}
+                  foregroundStyle={THEME.dim}
+                  monospacedDigit
+                  lineLimit={1}
+                >
+                  {refreshTime}
+                </Text>
+              </HStack>
+            </HStack>
             <Text
               font={13}
               fontWeight="bold"
@@ -701,30 +774,25 @@ export function IpCard({
           <RoundedRectangle
             fill={THEME.border}
             cornerRadius={0.5}
-            frame={{ width: 1, height: 56 }}
+            frame={{ width: 1, height: 58 }}
           />
 
-          {/* 右栏：代理落地 */}
+          {/* 右栏：代理落地 + 语义胶囊标签（机房/家宽 + 原生/广播） */}
           <VStack
             alignment="leading"
             spacing={2.5}
             frame={{ maxWidth: "infinity", alignment: "leading" }}
           >
-            <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
+            <HStack spacing={3.5} alignment="center" frame={{ maxWidth: "infinity" }}>
               <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
                 代理落地
               </Text>
               <Spacer minLength={2} />
-              {attrCompact && attrCompact !== "--" ? (
-                <Text
-                  font={9}
-                  fontWeight="bold"
-                  foregroundStyle={lineColor}
-                  lineLimit={1}
-                  minScaleFactor={0.65}
-                >
-                  {attrCompact}
-                </Text>
+              {lineType && lineType !== "--" ? (
+                <TagPill text={lineType} fg={lineColor} bg={tagPillBg(lineTone)} font={8.5} />
+              ) : null}
+              {originTag && originTag !== "--" ? (
+                <TagPill text={originTag} fg={originColor} bg={tagPillBg(originTone)} font={8.5} />
               ) : null}
             </HStack>
             <Text
@@ -769,7 +837,7 @@ export function IpCard({
           frame={{ maxWidth: "infinity", height: 0.6 }}
         />
 
-        {/* 底栏：已配机场则展示集成流量条，未配则展示属性与更新时间 */}
+        {/* 底栏：已配机场则展示集成流量条，未配则展示数据来源与更新时间 */}
         {hasSubBar && sub ? (
           <HStack
             spacing={6}
@@ -823,36 +891,17 @@ export function IpCard({
           </HStack>
         ) : (
           <HStack
-            spacing={4}
+            spacing={5}
             alignment="center"
             padding={{ top: 5 }}
             frame={{ maxWidth: "infinity" }}
           >
-            <Text font={9.5} fontWeight="bold" foregroundStyle={lineColor} lineLimit={1}>
-              {lineType}
+            <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
+              {sourceBadge ? `来源 ${sourceBadge}` : "IP 与纯净度检测"}
             </Text>
-            {originTag && originTag !== "--" ? (
-              <>
-                <Text font={9.5} foregroundStyle={THEME.dim}>·</Text>
-                <Text
-                  font={9.5}
-                  fontWeight="bold"
-                  foregroundStyle={originColor}
-                  lineLimit={1}
-                  minScaleFactor={0.75}
-                >
-                  {originTag}
-                </Text>
-              </>
-            ) : null}
-            {sourceBadge ? (
-              <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
-                {`(${sourceBadge})`}
-              </Text>
-            ) : null}
             <Spacer minLength={4} />
             <Text font={8.5} foregroundStyle={THEME.dim} monospacedDigit lineLimit={1}>
-              {`更新于 ${formatTime(data.updatedAt)}`}
+              {`更新于 ${refreshTime}`}
             </Text>
           </HStack>
         )}
@@ -860,16 +909,16 @@ export function IpCard({
     )
   }
 
-  // ── 小号卡片：保持纯净紧凑，绝不拥挤 ──
+  // ── 小号卡片：紧凑纯净 + 胶囊属性 + 底部刷新时间 ──
   return (
     <VStack
       alignment="leading"
       spacing={0}
-      padding={{ top: 11, bottom: 10, leading: 13, trailing: 13 }}
+      padding={{ top: 10, bottom: 9, leading: 13, trailing: 13 }}
       widgetBackground={THEME.bg}
     >
       {/* 顶栏 */}
-      <HStack spacing={5} alignment="center" frame={{ height: 20 }}>
+      <HStack spacing={5} alignment="center" frame={{ height: 19 }}>
         <Image
           systemName={data.policyName ? "shield.lefthalf.filled" : "globe"}
           font={{ name: "system", size: 11 }}
@@ -888,11 +937,11 @@ export function IpCard({
         <RefreshButton serviceId="ip" />
       </HStack>
 
-      <Spacer minLength={5} />
+      <Spacer minLength={4} />
 
       {/* 真实落地 IP */}
       <Text
-        font={18}
+        font={17.5}
         fontWeight="bold"
         monospacedDigit
         foregroundStyle={THEME.text}
@@ -902,13 +951,13 @@ export function IpCard({
         {fmtIp(data.ip)}
       </Text>
 
-      <Spacer minLength={4} />
+      <Spacer minLength={3} />
 
       {/* 归属地 */}
       <HStack spacing={4} alignment="center">
-        <Text font={11.5}>{flag || "📍"}</Text>
+        <Text font={11}>{flag || "📍"}</Text>
         <Text
-          font={11}
+          font={10.5}
           fontWeight="semibold"
           foregroundStyle={THEME.text}
           lineLimit={1}
@@ -921,36 +970,19 @@ export function IpCard({
       <Spacer minLength={2} />
 
       {/* 运营商 + ASN */}
-      <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.55}>
+      <Text font={9} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.55}>
         {orgAsn}
       </Text>
 
-      <Spacer minLength={5} />
+      <Spacer minLength={4.5} />
 
-      {/* 底栏：线路类型 + 来源/标记 + 纯净度 */}
-      <HStack spacing={3} alignment="center" frame={{ maxWidth: "infinity" }}>
-        <Text
-          font={9.5}
-          fontWeight="bold"
-          foregroundStyle={lineColor}
-          lineLimit={1}
-          minScaleFactor={0.75}
-        >
-          {lineType}
-        </Text>
+      {/* 属性胶囊 + 纯净度 */}
+      <HStack spacing={3.5} alignment="center" frame={{ maxWidth: "infinity" }}>
+        {lineType && lineType !== "--" ? (
+          <TagPill text={lineType} fg={lineColor} bg={tagPillBg(lineTone)} font={8.5} />
+        ) : null}
         {originTag && originTag !== "--" ? (
-          <>
-            <Text font={9.5} foregroundStyle={THEME.dim}>·</Text>
-            <Text
-              font={9.5}
-              fontWeight="bold"
-              foregroundStyle={originColor}
-              lineLimit={1}
-              minScaleFactor={0.7}
-            >
-              {originTag}
-            </Text>
-          </>
+          <TagPill text={originTag} fg={originColor} bg={tagPillBg(originTone)} font={8.5} />
         ) : null}
         <Spacer minLength={3} />
         {data.puritySource === "ippure" && data.riskValue >= 0 ? (
@@ -971,7 +1003,7 @@ export function IpCard({
           </HStack>
         ) : (
           <Text
-            font={9.5}
+            font={9}
             fontWeight="bold"
             foregroundStyle={pColor}
             lineLimit={1}
@@ -980,6 +1012,29 @@ export function IpCard({
             {purityText}
           </Text>
         )}
+      </HStack>
+
+      <Spacer minLength={3.5} />
+
+      {/* 底栏：来源简注 + 刷新时间 */}
+      <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
+        <Text
+          font={8}
+          foregroundStyle={THEME.dim}
+          lineLimit={1}
+          minScaleFactor={0.65}
+        >
+          {sourceBadge || "--"}
+        </Text>
+        <Spacer minLength={4} />
+        <Text
+          font={8}
+          foregroundStyle={THEME.dim}
+          monospacedDigit
+          lineLimit={1}
+        >
+          {`更新 ${refreshTime}`}
+        </Text>
       </HStack>
     </VStack>
   )

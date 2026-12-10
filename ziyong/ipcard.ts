@@ -236,12 +236,12 @@ export async function refreshIpData(): Promise<IpCardData> {
       originTag = ippure.broadcast === null ? "--" : ippure.broadcast ? "广播" : "原生"
     } else if (hasValidIpapi) {
       puritySource = "ipapi"
-      const sum = resolveIpapiSummary(ipapiRes!)
+      const sum = resolveIpapiSummary(ipapiRes!, countryCode)
       purityLabel = sum.label
       purityLevel = sum.level
       lineType = sum.lineType
       originTag = sum.originTag
-      note = "ipapi.is"
+      note = sum.note
     } else if (hasIppure) {
       // 出口不同且未配 Key（或 Key 报错）
       puritySource = "mismatch"

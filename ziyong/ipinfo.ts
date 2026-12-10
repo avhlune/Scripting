@@ -19,9 +19,9 @@ const ASN_URL = "https://stat.ripe.net/data/as-overview/data.json?resource=AS"
 const ASN_TTL = 30 * 24 * 3600 * 1000
 const ASN_RETRY = 3600 * 1000
 const IPAPI_IS_TTL = 10 * 60 * 1000
-const IPAPI_IS_CACHE_KEY = "dashboard_kit_ipapi_is_cache_v1"
+const IPAPI_IS_CACHE_KEY = "dashboard_kit_ipapi_is_cache_v2"
 const IPAPI_IS_CACHE_FILE =
-  FileManager.appGroupDocumentsDirectory + "/dashboard_kit_ipapi_is_cache.json"
+  FileManager.appGroupDocumentsDirectory + "/dashboard_kit_ipapi_is_cache_v2.json"
 
 const MOBILE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
@@ -78,6 +78,9 @@ export interface IpapiIsInfo {
   asnScore: string
   org: string
   asn: string
+  regCountry: string
+  locCountry: string
+  broadcast: boolean | null
   error?: string
 }
 
@@ -810,6 +813,11 @@ export async function fetchIpapiIs(
 
     const company = data.company && typeof data.company === "object" ? data.company : null
     const asnObj = data.asn && typeof data.asn === "object" ? data.asn : null
+    const locObj = data.location && typeof data.location === "object" ? data.location : null
+    const regCountry =
+      normCountryCode(asnObj?.country || asnObj?.country_code) ||
+      normCountryCode(company?.country_code || company?.country)
+    const locCountry = normCountryCode(locObj?.country_code || locObj?.country)
     const parsed: IpapiIsInfo = {
       ip: String(data.ip || ip).trim(),
       isDatacenter: Boolean(data.is_datacenter),
@@ -824,6 +832,9 @@ export async function fetchIpapiIs(
       asnScore: asnObj?.abuser_score ? String(asnObj.abuser_score) : "",
       org: String(company?.name || asnObj?.org || "").trim(),
       asn: asnObj && Number(asnObj.asn) > 0 ? `AS${Number(asnObj.asn)}` : "",
+      regCountry,
+      locCountry,
+      broadcast: regCountry && locCountry ? regCountry !== locCountry : null,
     }
     writeJsonStore(IPAPI_IS_CACHE_KEY, { ip, ts: now, data: parsed }, IPAPI_IS_CACHE_FILE)
     return parsed
@@ -831,6 +842,11 @@ export async function fetchIpapiIs(
     const msg = String(e?.message || e || "")
     return emptyIpapiError(ip, /timeout/i.test(msg) ? "超时" : "连接失败")
   }
+}
+
+function normCountryCode(value: any): string {
+  const s = String(value || "").trim().toUpperCase()
+  return /^[A-Z]{2}$/.test(s) ? s : ""
 }
 
 function emptyIpapiError(ip: string, error: string): IpapiIsInfo {
@@ -848,6 +864,9 @@ function emptyIpapiError(ip: string, error: string): IpapiIsInfo {
     asnScore: "",
     org: "",
     asn: "",
+    regCountry: "",
+    locCountry: "",
+    broadcast: null,
     error,
   }
 }
@@ -858,11 +877,15 @@ function parseIpapiRisk(scoreText: string) {
   return IPAPI_RISK_LEVELS[m[1].toLowerCase()] || null
 }
 
-export function resolveIpapiSummary(item: IpapiIsInfo): {
+export function resolveIpapiSummary(
+  item: IpapiIsInfo,
+  fallbackCountryCode = "",
+): {
   label: string
   level: PurityLevel
   lineType: string
   originTag: string
+  note: string
 } {
   const r1 = parseIpapiRisk(item.companyScore)
   const r2 = parseIpapiRisk(item.asnScore)
@@ -892,11 +915,33 @@ export function resolveIpapiSummary(item: IpapiIsInfo): {
     item.isAbuser ? "滥用" : "",
   ].filter(Boolean)
 
+  let isBroadcast: boolean | null =
+    typeof item.broadcast === "boolean" ? item.broadcast : null
+  if (isBroadcast === null) {
+    const reg = normCountryCode(item.regCountry)
+    const loc = normCountryCode(item.locCountry) || normCountryCode(fallbackCountryCode)
+    if (reg && loc) isBroadcast = reg !== loc
+  }
+
+  const originTag =
+    isBroadcast !== null
+      ? isBroadcast
+        ? "广播"
+        : "原生"
+      : tags.length > 0
+        ? tags.join("·")
+        : "ipapi.is"
+  const note =
+    isBroadcast !== null && tags.length > 0
+      ? `${tags.join("·")} · ipapi.is`
+      : "ipapi.is"
+
   return {
     label: best.name,
     level: best.level,
     lineType,
-    originTag: tags.length > 0 ? tags.join("·") : "ipapi.is",
+    originTag,
+    note,
   }
 }
 
