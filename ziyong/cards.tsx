@@ -553,7 +553,7 @@ export function IpCard({
 }) {
   const widgetFamily = family || (Widget as any).family || "systemSmall"
   const wide = widgetFamily === "systemMedium" || widgetFamily === "systemLarge"
-  const { markIP } = getIpSettings()
+  const { markIP, hideDirectPlace } = getIpSettings()
   const fmtIp = (ip: string) => (markIP ? maskIP(ip) : ip)
 
   const vpnColor = data.vpnOn ? THEME.green : THEME.dim
@@ -634,14 +634,12 @@ export function IpCard({
           ? "IPPure"
           : data.note || ""
 
-  // ── 中号 / 大号卡片：双栏直连与落地 + 胶囊属性 + 底栏集成机场流量条 ──
+  // ── 中号 / 大号卡片：左右对称双栏 + 居中更新时间分隔带 + 底栏集成机场流量条 ──
   if (wide) {
-    const directMeta = [
-      data.directPlace ? `🇨🇳 ${data.directPlace}` : "",
-      data.directIsp,
-    ]
-      .filter(Boolean)
-      .join(" · ")
+    const directFlag = data.directPlace || data.directIp ? "🇨🇳" : "📍"
+    const directPlaceText = hideDirectPlace
+      ? data.directIsp || (data.directIp ? "中国" : "--")
+      : [data.directPlace, data.directIsp].filter(Boolean).join(" · ") || "--"
 
     const hasSubBar = Boolean(sub)
     const subPct = sub ? Math.round(sub.pct * 10) / 10 : 0
@@ -652,13 +650,15 @@ export function IpCard({
         ? `${sub.daysToReset}天重置`
         : sub && sub.expireText
           ? `到期 ${sub.expireText.slice(5)}`
-          : refreshTime
+          : sub && sub.totalBytes > 0
+            ? `总 ${fmtGB(sub.totalBytes)}G`
+            : ""
 
     return (
       <VStack
         alignment="leading"
         spacing={0}
-        padding={{ top: 11, bottom: 10, leading: 14, trailing: 14 }}
+        padding={{ top: 10, bottom: 9, leading: 14, trailing: 14 }}
         widgetBackground={THEME.bg}
       >
         {/* 顶栏：策略名 + 纯净度 + 刷新 */}
@@ -694,59 +694,48 @@ export function IpCard({
           <RefreshButton serviceId="ip" />
         </HStack>
 
-        <Spacer minLength={6} />
+        <Spacer minLength={5} />
 
-        {/* 主体双栏（严格 4 行，防裁底） */}
-        <HStack spacing={12} alignment="top" frame={{ maxWidth: "infinity" }}>
-          {/* 左栏：国内直连 + 刷新时间 + 入口 / 链路 */}
+        {/* 主体双栏（左右严格 4 行等字号等高度对称） */}
+        <HStack spacing={12} alignment="center" frame={{ maxWidth: "infinity" }}>
+          {/* 左栏：国内直连 + IP + 地区/运营商 + 入口/链路 */}
           <VStack
             alignment="leading"
-            spacing={2.5}
+            spacing={3}
             frame={{ maxWidth: "infinity", alignment: "leading" }}
           >
-            <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
+            <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity", height: 15 }}>
               <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
                 国内直连
               </Text>
-              <Spacer minLength={4} />
-              <HStack spacing={2.5} alignment="center">
-                <Image
-                  systemName="clock"
-                  font={{ name: "system", size: 8 }}
-                  foregroundStyle={THEME.dim}
-                />
-                <Text
-                  font={8.5}
-                  foregroundStyle={THEME.dim}
-                  monospacedDigit
-                  lineLimit={1}
-                >
-                  {refreshTime}
-                </Text>
-              </HStack>
+              <Spacer minLength={0} />
             </HStack>
             <Text
-              font={13}
+              font={14.5}
               fontWeight="bold"
               monospacedDigit
               foregroundStyle={THEME.text}
               lineLimit={1}
-              minScaleFactor={0.58}
+              minScaleFactor={0.55}
             >
               {data.directIp ? fmtIp(data.directIp) : "--"}
             </Text>
-            <Text
-              font={9.5}
-              foregroundStyle={THEME.muted}
-              lineLimit={1}
-              minScaleFactor={0.62}
-            >
-              {directMeta || "--"}
-            </Text>
+            <HStack spacing={4} alignment="center">
+              <Text font={10.5}>{directFlag}</Text>
+              <Text
+                font={10.5}
+                fontWeight="semibold"
+                foregroundStyle={THEME.text}
+                lineLimit={1}
+                minScaleFactor={0.62}
+              >
+                {directPlaceText}
+              </Text>
+            </HStack>
             {data.entranceIp ? (
               <Text
-                font={9}
-                foregroundStyle={THEME.blue}
+                font={9.5}
+                foregroundStyle={THEME.muted}
                 monospacedDigit
                 lineLimit={1}
                 minScaleFactor={0.58}
@@ -755,8 +744,8 @@ export function IpCard({
               </Text>
             ) : data.ippureMismatchIp ? (
               <Text
-                font={9}
-                foregroundStyle={THEME.yellow}
+                font={9.5}
+                foregroundStyle={THEME.muted}
                 monospacedDigit
                 lineLimit={1}
                 minScaleFactor={0.58}
@@ -764,7 +753,12 @@ export function IpCard({
                 {`IPPure ${fmtIp(data.ippureMismatchIp)}`}
               </Text>
             ) : (
-              <Text font={9} fontWeight="medium" foregroundStyle={vpnColor} lineLimit={1}>
+              <Text
+                font={9.5}
+                foregroundStyle={THEME.muted}
+                lineLimit={1}
+                minScaleFactor={0.58}
+              >
                 {`链路 · ${fallbackStatus}`}
               </Text>
             )}
@@ -774,16 +768,16 @@ export function IpCard({
           <RoundedRectangle
             fill={THEME.border}
             cornerRadius={0.5}
-            frame={{ width: 1, height: 58 }}
+            frame={{ width: 1, height: 62 }}
           />
 
-          {/* 右栏：代理落地 + 语义胶囊标签（机房/家宽 + 原生/广播） */}
+          {/* 右栏：代理落地 + 胶囊标签 + IP + 地区 + 运营商(ASN) */}
           <VStack
             alignment="leading"
-            spacing={2.5}
+            spacing={3}
             frame={{ maxWidth: "infinity", alignment: "leading" }}
           >
-            <HStack spacing={3.5} alignment="center" frame={{ maxWidth: "infinity" }}>
+            <HStack spacing={3.5} alignment="center" frame={{ maxWidth: "infinity", height: 15 }}>
               <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
                 代理落地
               </Text>
@@ -812,7 +806,7 @@ export function IpCard({
                 fontWeight="semibold"
                 foregroundStyle={THEME.text}
                 lineLimit={1}
-                minScaleFactor={0.65}
+                minScaleFactor={0.62}
               >
                 {place || "--"}
               </Text>
@@ -828,21 +822,43 @@ export function IpCard({
           </VStack>
         </HStack>
 
-        <Spacer minLength={5} />
+        <Spacer minLength={4} />
 
-        {/* 底栏分隔线 */}
-        <RoundedRectangle
-          fill={THEME.border}
-          cornerRadius={0.25}
-          frame={{ maxWidth: "infinity", height: 0.6 }}
-        />
+        {/* 分隔带：中间竖线与机场订阅正中展示更新时间 */}
+        <HStack spacing={6} alignment="center" frame={{ maxWidth: "infinity", height: 12 }}>
+          <RoundedRectangle
+            fill={THEME.border}
+            cornerRadius={0.25}
+            frame={{ maxWidth: "infinity", height: 0.6 }}
+          />
+          <HStack spacing={2.5} alignment="center">
+            <Image
+              systemName="clock"
+              font={{ name: "system", size: 8 }}
+              foregroundStyle={THEME.dim}
+            />
+            <Text
+              font={8.5}
+              foregroundStyle={THEME.dim}
+              monospacedDigit
+              lineLimit={1}
+            >
+              {refreshTime}
+            </Text>
+          </HStack>
+          <RoundedRectangle
+            fill={THEME.border}
+            cornerRadius={0.25}
+            frame={{ maxWidth: "infinity", height: 0.6 }}
+          />
+        </HStack>
 
-        {/* 底栏：已配机场则展示集成流量条，未配则展示数据来源与更新时间 */}
+        {/* 底栏：已配机场则展示集成流量条，未配则展示数据来源 */}
         {hasSubBar && sub ? (
           <HStack
             spacing={6}
             alignment="center"
-            padding={{ top: 5 }}
+            padding={{ top: 3 }}
             frame={{ maxWidth: "infinity" }}
           >
             <Image
@@ -879,29 +895,31 @@ export function IpCard({
             >
               {`${Math.round(subPct)}%`}
             </Text>
-            <Text
-              font={8.5}
-              foregroundStyle={THEME.dim}
-              monospacedDigit
-              lineLimit={1}
-              minScaleFactor={0.75}
-            >
-              {subRight}
-            </Text>
+            {subRight ? (
+              <Text
+                font={8.5}
+                foregroundStyle={THEME.dim}
+                monospacedDigit
+                lineLimit={1}
+                minScaleFactor={0.75}
+              >
+                {subRight}
+              </Text>
+            ) : null}
           </HStack>
         ) : (
           <HStack
             spacing={5}
             alignment="center"
-            padding={{ top: 5 }}
+            padding={{ top: 3 }}
             frame={{ maxWidth: "infinity" }}
           >
             <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
               {sourceBadge ? `来源 ${sourceBadge}` : "IP 与纯净度检测"}
             </Text>
             <Spacer minLength={4} />
-            <Text font={8.5} foregroundStyle={THEME.dim} monospacedDigit lineLimit={1}>
-              {`更新于 ${refreshTime}`}
+            <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1}>
+              {fallbackStatus}
             </Text>
           </HStack>
         )}

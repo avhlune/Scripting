@@ -185,12 +185,13 @@ async function configureSurge() {
   )
 }
 
-/** IP 检测配置页：ipapi.is 互补 Key + IP 打码开关 */
+/** IP 检测配置页：ipapi.is 互补 Key + 显示隐私开关 */
 function IpConfigView() {
   const dismiss = Navigation.useDismiss()
   const init = getIpSettings()
   const [apiKey, setApiKey] = useState(init.ipapiKey)
   const [markIP, setMarkIP] = useState(init.markIP)
+  const [hideDirectPlace, setHideDirectPlace] = useState(Boolean(init.hideDirectPlace))
 
   return (
     <NavigationStack>
@@ -203,7 +204,7 @@ function IpConfigView() {
               title="保存"
               action={async () => {
                 const trimmed = apiKey.trim()
-                saveIpSettings({ ipapiKey: trimmed, markIP })
+                saveIpSettings({ ipapiKey: trimmed, markIP, hideDirectPlace })
                 dismiss()
                 const probe = trimmed ? await probeIpapiKey(trimmed) : ""
                 await refreshIpData().catch(() => null)
@@ -233,8 +234,20 @@ function IpConfigView() {
             onChanged={setApiKey}
           />
         </Section>
-        <Section header={<Text>显示选项</Text>}>
+        <Section
+          header={<Text>显示选项</Text>}
+          footer={
+            <Text>
+              开启「隐藏国内直连地址」后，中号卡片直连行不再显示省市地名（仅保留运营商）。
+            </Text>
+          }
+        >
           <Toggle title="IP 打码显示（隐藏中间段）" value={markIP} onChanged={setMarkIP} />
+          <Toggle
+            title="隐藏国内直连地址（省市）"
+            value={hideDirectPlace}
+            onChanged={setHideDirectPlace}
+          />
         </Section>
       </List>
     </NavigationStack>

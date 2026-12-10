@@ -24,17 +24,20 @@ import { hasSurgeConfigured, querySurgeLandingMeta } from "./surge"
 export const IP_CACHE_KEY = "dashboard_kit_ip_cache_v1"
 export const IPAPI_KEY_KEY = "dashboard_kit_ipapi_key"
 export const IP_MARK_KEY = "dashboard_kit_ip_mark"
+export const IP_HIDE_DIRECT_PLACE_KEY = "dashboard_kit_ip_hide_direct_place"
 
 const IP_CACHE_FILE = FileManager.appGroupDocumentsDirectory + "/dashboard_kit_ip_cache.json"
 
 export interface IpSettings {
   ipapiKey: string
   markIP: boolean
+  hideDirectPlace?: boolean
 }
 
 export function getIpSettings(): IpSettings {
   let ipapiKey = ""
   let markRaw = ""
+  let hideDirectRaw = ""
   try {
     if (Keychain.contains(IPAPI_KEY_KEY)) ipapiKey = (Keychain.get(IPAPI_KEY_KEY) || "").trim()
   } catch {}
@@ -44,9 +47,16 @@ export function getIpSettings(): IpSettings {
       Storage.get<string>(IP_MARK_KEY) ||
       ""
   } catch {}
+  try {
+    hideDirectRaw =
+      Storage.get<string>(IP_HIDE_DIRECT_PLACE_KEY, { shared: true }) ||
+      Storage.get<string>(IP_HIDE_DIRECT_PLACE_KEY) ||
+      ""
+  } catch {}
   return {
     ipapiKey,
     markIP: markRaw === "1" || markRaw === "true",
+    hideDirectPlace: hideDirectRaw === "1" || hideDirectRaw === "true",
   }
 }
 
@@ -60,9 +70,12 @@ export function saveIpSettings(s: IpSettings) {
     }
   } catch {}
   const markVal = s.markIP ? "1" : "0"
+  const hideDirectVal = s.hideDirectPlace ? "1" : "0"
   try {
     Storage.set(IP_MARK_KEY, markVal, { shared: true })
     Storage.set(IP_MARK_KEY, markVal)
+    Storage.set(IP_HIDE_DIRECT_PLACE_KEY, hideDirectVal, { shared: true })
+    Storage.set(IP_HIDE_DIRECT_PLACE_KEY, hideDirectVal)
   } catch {}
 }
 
