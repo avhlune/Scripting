@@ -432,7 +432,7 @@ export function IpCard({ data }: { data: IpCardData }) {
       <Spacer minLength={2} />
 
       {/* 运营商 */}
-      <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
+      <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.55}>
         {data.isp || "--"}
       </Text>
 

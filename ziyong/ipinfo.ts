@@ -219,14 +219,31 @@ async function fetchIppure(): Promise<IPInfo | null> {
     if (!r.ok) return null
     const j: any = await r.json().catch(() => null)
     if (!j || !j.ip) return null
+    let ispName = String(j.asOrganization || "")
+    // IPPure 的 asOrganization 是 ASN 注册名，经常是「Private Customer」这种空壳，
+    // 换个接口取真实 ISP 名
+    if (!ispName || /^(private customer|n\/?a|unknown|none)$/i.test(ispName.trim())) {
+      try {
+        const r2: any = await fetchWithTimeout(
+          `http://ip-api.com/json/${encodeURIComponent(String(j.ip))}?fields=isp,org,as`,
+          { allowInsecureRequest: true },
+          4000,
+        )
+        if (r2.ok) {
+          const j2: any = await r2.json().catch(() => null)
+          const alt = String(j2?.isp || j2?.org || "").trim()
+          if (alt) ispName = alt
+        }
+      } catch {}
+    }
     return {
       query: String(j.ip),
       country: String(j.country || ""),
       countryCode: String(j.countryCode || ""),
       regionName: "",
       city: String(j.city || ""),
-      isp: String(j.asOrganization || ""),
-      org: String(j.asOrganization || ""),
+      isp: ispName,
+      org: ispName,
       as: j.asn ? `AS${j.asn}` : "",
       status: "success",
       isResidential: typeof j.isResidential === "boolean" ? j.isResidential : undefined,
@@ -363,7 +380,7 @@ export function shortIsp(info: IPInfo): string {
   if (/China Mobile|中国移动/i.test(raw)) return "移动"
   if (/China Broadcasting|中国广电|广电网络/i.test(raw)) return "广电"
   const t = raw.split(/[(（,，]/)[0].trim()
-  return t.length > 14 ? t.slice(0, 14) + "…" : t
+  return t.length > 20 ? t.slice(0, 20) + "…" : t
 }
 
 export function calculateRiskValue(ipInfo: IPInfo, chinaIP: string | null = null) {
