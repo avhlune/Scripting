@@ -300,47 +300,49 @@ export function shortCountry(info: IPInfo): string {
   return c.length > 12 ? c.slice(0, 12) : c
 }
 
-/** 香港常见地区的中文名：IPPure 只给英文，卡片上直接显示英文地名很割裂 */
-const HK_PLACES: Record<string, string> = {
-  "kwai chung": "葵涌",
-  "tseung kwan o": "将军澳",
-  "jordan": "佐敦",
-  "central": "中环",
-  "tsim sha tsui": "尖沙咀",
-  "mong kok": "旺角",
-  "causeway bay": "铜锣湾",
-  "wan chai": "湾仔",
-  "sha tin": "沙田",
-  "kowloon": "九龙",
-  "hong kong": "香港",
-  "aberdeen": "香港仔",
-  "yau ma tei": "油麻地",
-  "sham shui po": "深水埗",
-  "kwun tong": "观塘",
-  "tai po": "大埔",
-  "tsuen wan": "荃湾",
-  "tuen mun": "屯门",
-  "yuen long": "元朗",
-  "fanling": "粉岭",
-  "sheung shui": "上水",
-  "sai kung": "西贡",
-  "wong tai sin": "黄大仙",
-  "kwa wan": "土瓜湾",
-  "north point": "北角",
-  "quarry bay": "鲗鱼涌",
-  "chai wan": "柴湾",
+/** 常见地区中英对照：IPPure 只给英文地名，卡片上直接显示英文很割裂 */
+const CITY_ZH: Record<string, string> = {
+  // 香港
+  "kwai chung": "葵涌", "tseung kwan o": "将军澳", "jordan": "佐敦", "central": "中环",
+  "tsim sha tsui": "尖沙咀", "mong kok": "旺角", "causeway bay": "铜锣湾", "wan chai": "湾仔",
+  "sha tin": "沙田", "kowloon": "九龙", "hong kong": "香港", "aberdeen": "香港仔",
+  "yau ma tei": "油麻地", "sham shui po": "深水埗", "kwun tong": "观塘", "tai po": "大埔",
+  "tsuen wan": "荃湾", "tuen mun": "屯门", "yuen long": "元朗", "fanling": "粉岭",
+  "sheung shui": "上水", "sai kung": "西贡", "wong tai sin": "黄大仙", "to kwa wan": "土瓜湾",
+  "north point": "北角", "quarry bay": "鲗鱼涌", "chai wan": "柴湾", "sha tau kok": "沙头角",
+  // 日本
+  "tokyo": "东京", "osaka": "大阪", "nagoya": "名古屋", "yokohama": "横滨",
+  "fukuoka": "福冈", "sapporo": "札幌", "kyoto": "京都", "kobe": "神户",
+  "chiba": "千叶", "saitama": "埼玉", "kawasaki": "川崎", "sendai": "仙台",
+  "hiroshima": "广岛", "naha": "那霸", "shinjuku": "新宿", "shibuya": "涩谷",
+  "minato": "港区", "chiyoda": "千代田", "setagaya": "世田谷", "nerima": "练马",
+  "shinagawa": "品川", "toshima": "丰岛", "sumida": "墨田", "ota": "大田",
+  // 新加坡
+  "singapore": "新加坡", "jurong": "裕廊", "woodlands": "兀兰", "tampines": "淡滨尼",
+  "changi": "樟宜", "bedok": "勿洛", "queenstown": "女皇镇", "novena": "诺维娜",
+  // 美国
+  "los angeles": "洛杉矶", "san jose": "圣何塞", "san francisco": "旧金山",
+  "new york": "纽约", "seattle": "西雅图", "chicago": "芝加哥", "dallas": "达拉斯",
+  "miami": "迈阿密", "ashburn": "阿什本", "phoenix": "凤凰城", "atlanta": "亚特兰大",
+  "denver": "丹佛", "portland": "波特兰", "san diego": "圣迭戈", "houston": "休斯顿",
+  "boston": "波士顿", "washington": "华盛顿", "las vegas": "拉斯维加斯",
+  "fremont": "弗里蒙特", "sunnyvale": "森尼韦尔", "santa clara": "圣克拉拉",
+  "reston": "雷斯顿", "secaucus": "锡考克斯", "newark": "纽瓦克", "buffalo": "布法罗",
+  "salt lake city": "盐湖城", "kansas city": "堪萨斯城", "st. louis": "圣路易斯",
+  "san antonio": "圣安东尼奥", "austin": "奥斯汀", "philadelphia": "费城",
+  "detroit": "底特律", "minneapolis": "明尼阿波利斯", "charlotte": "夏洛特",
+  // 韩国
+  "seoul": "首尔", "busan": "釜山", "incheon": "仁川", "daegu": "大邱",
+  "daejeon": "大田", "gwangju": "光州", "suwon": "水原", "ulsan": "蔚山",
+  "goyang": "高阳", "seongnam": "城南", "bucheon": "富川", "cheongju": "清州",
 }
 
-/** 城市名中文化：只处理香港，其它地区保持原样 */
+/** 城市名中文化：命中映射就换中文，否则保持原样 */
 export function shortCity(info: IPInfo): string {
   const raw = (info.city || "").trim()
   if (!raw) return ""
-  const code = (info.countryCode || "").toUpperCase()
-  if (code === "HK") {
-    const zh = HK_PLACES[raw.toLowerCase()]
-    if (zh) return zh
-  }
-  return raw
+  const zh = CITY_ZH[raw.toLowerCase()]
+  return zh || raw
 }
 
 /** ISP 简称：卡片上放全名太长，常见品牌直接归一化 */
