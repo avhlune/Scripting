@@ -13,7 +13,7 @@ import {
   ZStack,
 } from "scripting"
 import { RefreshWidgetIntent } from "./app_intents"
-import { THEME, PILL_BG, formatTime, remainColor } from "./theme"
+import { THEME, formatTime, remainColor } from "./theme"
 import {
   IpCardData,
   SubCardData,
@@ -160,11 +160,11 @@ function shortSubName(name: string): string {
 }
 
 function tagPillBg(tone: "green" | "orange" | "yellow" | "blue" | "red" | "dim") {
-  if (tone === "green") return PILL_BG.green as any
-  if (tone === "orange" || tone === "yellow") return PILL_BG.orange as any
-  if (tone === "blue") return PILL_BG.blue as any
-  if (tone === "red") return PILL_BG.red as any
-  return PILL_BG.dim as any
+  if (tone === "green") return "rgba(92,224,168,0.18)" as any
+  if (tone === "orange" || tone === "yellow") return "rgba(255,198,97,0.18)" as any
+  if (tone === "blue") return "rgba(126,200,255,0.18)" as any
+  if (tone === "red") return "rgba(255,138,128,0.20)" as any
+  return "rgba(255,255,255,0.12)" as any
 }
 
 function TagPill({

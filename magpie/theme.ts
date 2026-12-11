@@ -1,9 +1,10 @@
 // ============================================================
-// IP / Magpie 共用主题（两个脚本的 theme.ts 保持一致）
-// 柔和低饱和强调色 + 经典层次透明度
+// ziyong 设计主题与常量
+// 统一复刻经典卡片式 iOS 数据看板视觉规范
 // ============================================================
 
 export const THEME = {
+  // 深底 + 白字：壁纸再花也压得住（参考 WeatherWidget 的天空底色思路）
   text: { light: "#FFFFFF", dark: "#FFFFFF" } as any,
   muted: { light: "rgba(255,255,255,0.76)", dark: "rgba(255,255,255,0.76)" } as any,
   dim: { light: "rgba(255,255,255,0.62)", dark: "rgba(255,255,255,0.62)" } as any,
@@ -17,18 +18,11 @@ export const THEME = {
   purple: { light: "#C4A7FF", dark: "#C4A7FF" } as any,
   track: { light: "rgba(255,255,255,0.22)", dark: "rgba(255,255,255,0.22)" } as any,
   border: { light: "rgba(255,255,255,0.14)", dark: "rgba(255,255,255,0.14)" } as any,
+  // 半透明深色底：壁纸透一点，文字区域始终有压暗层
   bg: {
     light: "rgba(26,40,64,0.72)",
     dark: "rgba(16,24,40,0.78)",
   } as any,
-}
-
-export const PILL_BG = {
-  green: "rgba(92,224,168,0.18)",
-  orange: "rgba(255,198,97,0.18)",
-  blue: "rgba(126,200,255,0.18)",
-  red: "rgba(255,138,128,0.20)",
-  dim: "rgba(255,255,255,0.12)",
 }
 
 // 线性插值颜色（随数值平滑变色）
@@ -75,18 +69,14 @@ export function pad2(n: number): string {
 }
 
 export function formatTime(isoOrTimestamp: string | number): string {
-  if (!isoOrTimestamp) return "--:--"
-  const d = new Date(isoOrTimestamp)
-  if (isNaN(d.getTime())) return "--:--"
+  const d =
+    typeof isoOrTimestamp === "number"
+      ? new Date(isoOrTimestamp)
+      : new Date(isoOrTimestamp)
+  if (Number.isNaN(d.getTime())) return "--:--"
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 }
 
-/** 数字格式化：12345 -> "12.3K", 1234567 -> "1.23M" */
 export function formatNumber(v: number): string {
-  if (!Number.isFinite(v)) return "0"
-  const abs = Math.abs(v)
-  if (abs >= 1e9) return `${(v / 1e9).toFixed(2)}B`
-  if (abs >= 1e6) return `${(v / 1e6).toFixed(2)}M`
-  if (abs >= 1e4) return `${(v / 1e3).toFixed(1)}K`
-  return Math.round(v).toLocaleString("en-US")
+  return Number(v || 0).toLocaleString("en-US")
 }
