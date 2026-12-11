@@ -1,50 +1,52 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把 ziyong/ 源码打包成 dist/ 里的导入包
+"""把各脚本目录打包成 dist/ 里的导入包
 
 用法：
-    python3 pack.py
+    python3 pack.py            # 打包全部（ip、magpie）
+    python3 pack.py ip         # 只打包 ip
 
-产出两个文件（内容一样，都是源码平铺的 zip，script.json 在根）：
-    dist/ziyong-<版本>.scripting   带版本号，留档
-    dist/ziyong.scripting          固定文件名，README 里的地址一直指向它
-
-版本号取 ziyong/script.json 的 version。
+每个脚本产出两个文件（内容一样，源码平铺的 zip，script.json 在根）：
+    dist/<name>-<版本>.scripting   带版本号，留档
+    dist/<name>.scripting          固定文件名，README 里的地址一直指向它
 """
 import json
 import os
 import shutil
+import sys
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "ziyong")
 DIST = os.path.join(HERE, "dist")
-STABLE = "ziyong.scripting"
+SCRIPTS = ["ip", "magpie"]
 
 
-def main():
-    with open(os.path.join(SRC, "script.json"), encoding="utf-8") as fh:
+def pack(name):
+    src = os.path.join(HERE, name)
+    with open(os.path.join(src, "script.json"), encoding="utf-8") as fh:
         ver = json.load(fh)["version"]
     os.makedirs(DIST, exist_ok=True)
-    # 清掉上一次的包，别让 dist 里堆历史版本
     for f in os.listdir(DIST):
-        if f.startswith("ziyong") and f.endswith((".scripting", ".zip")):
+        if (f == name + ".scripting" or f.startswith(name + "-")) and f.endswith(".scripting"):
             os.remove(os.path.join(DIST, f))
 
-    versioned = os.path.join(DIST, "ziyong-%s.scripting" % ver)
+    versioned = os.path.join(DIST, "%s-%s.scripting" % (name, ver))
     with zipfile.ZipFile(versioned, "w", zipfile.ZIP_DEFLATED) as z:
-        for root, dirs, files in os.walk(SRC):
+        for root, dirs, files in os.walk(src):
             dirs.sort()
             files.sort()
             for f in files:
                 p = os.path.join(root, f)
-                z.write(p, os.path.relpath(p, SRC))
-    shutil.copyfile(versioned, os.path.join(DIST, STABLE))
+                z.write(p, os.path.relpath(p, src))
+    stable = os.path.join(DIST, name + ".scripting")
+    shutil.copyfile(versioned, stable)
+    for p in (versioned, stable):
+        print("已生成 %s（%d 字节）" % (os.path.relpath(p, HERE), os.path.getsize(p)))
 
-    for name in (os.path.basename(versioned), STABLE):
-        path = os.path.join(DIST, name)
-        print("已生成 %s（%d 字节）" % (os.path.relpath(path, HERE), os.path.getsize(path)))
-    print("固定地址：https://raw.githubusercontent.com/<owner>/Scripting/main/dist/%s" % STABLE)
+
+def main():
+    for name in sys.argv[1:] or SCRIPTS:
+        pack(name)
 
 
 if __name__ == "__main__":

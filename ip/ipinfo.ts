@@ -19,9 +19,9 @@ const ASN_URL = "https://stat.ripe.net/data/as-overview/data.json?resource=AS"
 const ASN_TTL = 30 * 24 * 3600 * 1000
 const ASN_RETRY = 3600 * 1000
 const IPAPI_IS_TTL = 10 * 60 * 1000
-const IPAPI_IS_CACHE_KEY = "dashboard_kit_ipapi_is_cache_v2"
+const IPAPI_IS_CACHE_KEY = "ipw_ipapi_is_cache_v2"
 const IPAPI_IS_CACHE_FILE =
-  FileManager.appGroupDocumentsDirectory + "/dashboard_kit_ipapi_is_cache_v2.json"
+  FileManager.appGroupDocumentsDirectory + "/ipw_ipapi_is_cache_v2.json"
 
 const MOBILE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"

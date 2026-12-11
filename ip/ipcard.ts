@@ -19,14 +19,14 @@ import {
   shortIsp,
   flagEmoji,
 } from "./ipinfo"
-import { hasSurgeConfigured, querySurgeLandingMeta } from "./surge"
+import { hasProxyConfigured, queryProxyMeta } from "./proxy"
 
-export const IP_CACHE_KEY = "dashboard_kit_ip_cache_v1"
-export const IPAPI_KEY_KEY = "dashboard_kit_ipapi_key"
-export const IP_MARK_KEY = "dashboard_kit_ip_mark"
-export const IP_HIDE_DIRECT_PLACE_KEY = "dashboard_kit_ip_hide_direct_place"
+export const IP_CACHE_KEY = "ipw_ip_cache_v1"
+export const IPAPI_KEY_KEY = "ipw_ipapi_key"
+export const IP_MARK_KEY = "ipw_ip_mark"
+export const IP_HIDE_DIRECT_PLACE_KEY = "ipw_ip_hide_direct_place"
 
-const IP_CACHE_FILE = FileManager.appGroupDocumentsDirectory + "/dashboard_kit_ip_cache.json"
+const IP_CACHE_FILE = FileManager.appGroupDocumentsDirectory + "/ipw_ip_cache.json"
 
 export interface IpSettings {
   ipapiKey: string
@@ -168,7 +168,7 @@ export async function refreshIpData(): Promise<IpCardData> {
     const landingIp = hasLanding ? landing!.ip : ippure.ip
     const sameIP = hasLanding && hasIppure && landing!.ip === ippure.ip
 
-    // 阶段 2：按需并行（Surge 策略名、ipapi.is 互补、RIPEstat ASN 持有者）
+    // 阶段 2：按需并行（代理软件节点名、ipapi.is 互补、RIPEstat ASN 持有者）
     const needIpapi = hasLanding && !sameIP && !!settings.ipapiKey
     const needHolder =
       (sameIP || !hasLanding) &&
@@ -176,18 +176,18 @@ export async function refreshIpData(): Promise<IpCardData> {
       ippure.asnNum > 0 &&
       (!ippure.org || /^(private customer|n\/?a|unknown|none)$/i.test(ippure.org))
 
-    const [surgeMeta, ipapiRes, asHolder] = await Promise.all([
-      hasSurgeConfigured() ? querySurgeLandingMeta().catch(() => null) : Promise.resolve(null),
+    const [proxyMeta, ipapiRes, asHolder] = await Promise.all([
+      hasProxyConfigured() ? queryProxyMeta().catch(() => null) : Promise.resolve(null),
       needIpapi ? fetchIpapiIs(landingIp, settings.ipapiKey).catch(() => null) : Promise.resolve(null),
       needHolder ? fetchAsHolder(ippure.asnNum).catch(() => "") : Promise.resolve(""),
     ])
 
-    // 阶段 3（仅 Surge 返回了不同于落地的入口 IP 时，短超时查入口归属）
+    // 阶段 3（代理软件返回了入口地址时，短超时查入口归属；域名由 ip-api 解析）
     let entranceIp = ""
     let entrancePlace = ""
     let entranceIsp = ""
-    if (surgeMeta && surgeMeta.entranceIP && surgeMeta.entranceIP !== landingIp) {
-      entranceIp = surgeMeta.entranceIP
+    if (proxyMeta && proxyMeta.entrance && proxyMeta.entrance !== landingIp) {
+      entranceIp = proxyMeta.entrance
       const eInfo = await fetchIpApi(entranceIp, 2000)
       if (eInfo) {
         if (eInfo.ip && eInfo.ip !== landingIp) entranceIp = eInfo.ip
@@ -289,7 +289,7 @@ export async function refreshIpData(): Promise<IpCardData> {
       countryCode,
       isp,
       asn,
-      policyName: surgeMeta?.policyName || "",
+      policyName: proxyMeta?.policyName || "",
       vpnStatus,
       vpnOn,
       puritySource,

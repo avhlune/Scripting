@@ -7,17 +7,17 @@
 import { DEFAULT_SUB, SubCardData } from "./types"
 import { fetchWithTimeout } from "./ipinfo"
 
-export const SUB_NAME_KEY = "dashboard_kit_sub_name"
-export const SUB_URL_KEY = "dashboard_kit_sub_url"
-export const SUB_DATA_KEY = "dashboard_kit_sub_data"
-const SUB_DAILY_KEY = "dashboard_kit_sub_daily"
+export const SUB_NAME_KEY = "ipw_sub_name"
+export const SUB_URL_KEY = "ipw_sub_url"
+export const SUB_DATA_KEY = "ipw_sub_data"
+const SUB_DAILY_KEY = "ipw_sub_daily"
 
 export interface SubSettings {
   name: string // 可选覆盖，留空用订阅里的名字
   url: string
 }
 
-const SUB_CACHE_FILE = FileManager.appGroupDocumentsDirectory + "/dashboard_kit_sub_data.json"
+const SUB_CACHE_FILE = FileManager.appGroupDocumentsDirectory + "/ipw_sub_data.json"
 
 export function getSubSettings(): SubSettings {
   const str = (k: string) => {

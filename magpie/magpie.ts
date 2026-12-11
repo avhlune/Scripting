@@ -1,18 +1,18 @@
 import { DEFAULT_MAGPIE, DEFAULT_MAGPIE_WORKBUDDY, WORKBUDDY_ICON_IMAGE, MetricBalanceData } from "./types"
-import { fetchWithTimeout } from "./ipinfo"
+import { fetchWithTimeout } from "./http"
 
 // ============================================================
 // Magpie Web 今日用量总览
 // 配置只存本机 Keychain；源码不内置任何地址或密钥。
 // ============================================================
 
-export const MAGPIE_ENDPOINT_KEY = "dashboard_kit_magpie_endpoint"
-export const MAGPIE_KEY = "dashboard_kit_magpie_key"
+export const MAGPIE_ENDPOINT_KEY = "mgp_magpie_endpoint"
+export const MAGPIE_KEY = "mgp_magpie_key"
 // 保留旧键，方便升级时清理旧版手动路径设置
-export const MAGPIE_QUOTA_PATH_KEY = "dashboard_kit_magpie_quota_path"
-export const MAGPIE_CACHE_KEY = "dashboard_kit_magpie_cache_v1"
+export const MAGPIE_QUOTA_PATH_KEY = "mgp_magpie_quota_path"
+export const MAGPIE_CACHE_KEY = "mgp_magpie_cache_v1"
 const MAGPIE_FILE_CACHE_PATH =
-  FileManager.appGroupDocumentsDirectory + "/dashboard_kit_magpie_cache.json"
+  FileManager.appGroupDocumentsDirectory + "/mgp_magpie_cache.json"
 // Magpie 容器跑在 UTC 时区，"today" 默认按 UTC 算（北京时间少 8 小时），
 // 显式带 tz 才能和后台「今天」对上。
 const USAGE_PATH = "/api/usage/requests?period=today&tz=Asia%2FShanghai&limit=1"
@@ -157,7 +157,7 @@ function fallbackCookie(base: string, apiKey: string): string {
   return `magpie_web_${port}=${apiKey}`
 }
 
-const SESSION_CACHE_KEY = "dashboard_kit_magpie_session_v1"
+const SESSION_CACHE_KEY = "mgp_magpie_session_v1"
 const SESSION_TTL = 15 * 60 * 1000
 
 function getCachedCookie(base: string): string {
@@ -360,13 +360,13 @@ export async function refreshMagpieData(): Promise<MetricBalanceData | null> {
 // ═════════════════════════════════════════════════════════════════
 // WorkBuddy 账号池积分（数据来自 /api/usage/quotas）
 // ═════════════════════════════════════════════════════════════════
-export const MAGPIE_WB_CACHE_KEY = "dashboard_kit_magpie_wb_cache_v1"
+export const MAGPIE_WB_CACHE_KEY = "mgp_magpie_wb_cache_v1"
 
 const WB_FILE_CACHE_PATH =
-  FileManager.appGroupDocumentsDirectory + "/dashboard_kit_wbquota_cache.json"
+  FileManager.appGroupDocumentsDirectory + "/mgp_wbquota_cache.json"
 const QUOTAS_PATH = "/api/usage/quotas"
 
-const WB_KEYCHAIN_KEY = "dashboard_kit_wbquota_data"
+const WB_KEYCHAIN_KEY = "mgp_wbquota_data"
 
 /**
  * 三条通道同时写：Storage（共享/本地）、App Group 文件、Keychain。
@@ -447,7 +447,7 @@ export function getMagpieWorkBuddyData(): MetricBalanceData {
  * 每个账号优先取 Total credits（基础额度 + 额外积分），没有就退回 Extra credits。
  * 剩余 = limit - amount，整体百分比按「剩余合计 / 额度合计」加权。
  */
-const WB_LOGINS_CACHE_KEY = "dashboard_kit_wb_logins_cache"
+const WB_LOGINS_CACHE_KEY = "mgp_wb_logins_cache"
 const WB_LOGINS_TTL = 5 * 60 * 1000
 
 /** 读 WorkBuddy 各账号的开启状态，带缓存。返回 user -> on */

@@ -1,0 +1,27 @@
+{
+  "color": "#8B5CF6",
+  "iconImage": "",
+  "localizedNames": {
+    "en": "magpie",
+    "zh": "magpie"
+  },
+  "runInApp": true,
+  "entry": "index.tsx",
+  "intentInputTypes": [],
+  "author": {
+    "homepage": "https://github.com/avhlune/Scripting",
+    "name": "avhlune"
+  },
+  "name": "magpie",
+  "icon": "bird.fill",
+  "version": "2.0.0",
+  "remoteResource": null,
+  "contributors": [],
+  "localizedDescriptions": {
+    "en": "Magpie gateway usage and WorkBuddy credits widgets (small & medium).",
+    "zh": "Magpie 网关今日用量 / WorkBuddy 积分小组件（小号与中号）"
+  },
+  "remoteDefinitionId": null,
+  "description": "Magpie 网关今日用量 / WorkBuddy 积分小组件（小号与中号）",
+  "permissions": null
+}
