@@ -76,11 +76,11 @@ export function RefreshButton({ serviceId }: { serviceId?: string } = {}) {
     <Button intent={RefreshWidgetIntent(serviceId)} buttonStyle="plain">
       <ZStack frame={{ width: 20, height: 20 }}>
         <Circle
-          fill={{ light: "rgba(255,255,255,0.10)", dark: "rgba(255,255,255,0.10)" } as any}
+          fill={{ light: "rgba(255,255,255,0.16)", dark: "rgba(255,255,255,0.16)" } as any}
         />
         <Circle
           stroke={{
-            shapeStyle: { light: "rgba(255,255,255,0.18)", dark: "rgba(255,255,255,0.16)" } as any,
+            shapeStyle: { light: "rgba(255,255,255,0.28)", dark: "rgba(255,255,255,0.26)" } as any,
             strokeStyle: { lineWidth: 0.7 },
           }}
         />

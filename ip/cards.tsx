@@ -13,7 +13,7 @@ import {
   ZStack,
 } from "scripting"
 import { RefreshWidgetIntent } from "./app_intents"
-import { THEME, formatTime, remainColor } from "./theme"
+import { THEME, PILL_BG, formatTime, remainColor } from "./theme"
 import {
   IpCardData,
   SubCardData,
@@ -80,11 +80,11 @@ export function RefreshButton({ serviceId }: { serviceId?: string } = {}) {
     <Button intent={RefreshWidgetIntent(serviceId)} buttonStyle="plain">
       <ZStack frame={{ width: 20, height: 20 }}>
         <Circle
-          fill={{ light: "rgba(255,255,255,0.10)", dark: "rgba(255,255,255,0.10)" } as any}
+          fill={{ light: "rgba(255,255,255,0.16)", dark: "rgba(255,255,255,0.16)" } as any}
         />
         <Circle
           stroke={{
-            shapeStyle: { light: "rgba(255,255,255,0.18)", dark: "rgba(255,255,255,0.16)" } as any,
+            shapeStyle: { light: "rgba(255,255,255,0.28)", dark: "rgba(255,255,255,0.26)" } as any,
             strokeStyle: { lineWidth: 0.7 },
           }}
         />
@@ -160,11 +160,11 @@ function shortSubName(name: string): string {
 }
 
 function tagPillBg(tone: "green" | "orange" | "yellow" | "blue" | "red" | "dim") {
-  if (tone === "green") return "rgba(92,224,168,0.18)" as any
-  if (tone === "orange" || tone === "yellow") return "rgba(255,198,97,0.18)" as any
-  if (tone === "blue") return "rgba(126,200,255,0.18)" as any
-  if (tone === "red") return "rgba(255,138,128,0.20)" as any
-  return "rgba(255,255,255,0.12)" as any
+  if (tone === "green") return PILL_BG.green as any
+  if (tone === "orange" || tone === "yellow") return PILL_BG.orange as any
+  if (tone === "blue") return PILL_BG.blue as any
+  if (tone === "red") return PILL_BG.red as any
+  return PILL_BG.dim as any
 }
 
 function TagPill({
