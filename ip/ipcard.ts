@@ -216,7 +216,7 @@ export async function refreshIpData(): Promise<IpCardData> {
     const hasValidIpapi = Boolean(ipapiRes && !ipapiRes.error)
     const pureOrg = asHolder || ippure.org
     const isp =
-      (sameIP && pureOrg) ||
+      (sameIP && pureOrg ? shortIsp(pureOrg) : "") ||
       (hasLanding ? shortIsp(landing!.isp, landing!.org) : shortIsp(pureOrg)) ||
       (hasValidIpapi ? shortIsp(ipapiRes!.org) : "") ||
       "--"

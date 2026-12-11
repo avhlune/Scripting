@@ -410,7 +410,7 @@ export function IpCard({
             frame={{ width: 1, height: 62 }}
           />
 
-          {/* 右栏：代理落地 + 胶囊标签 + IP + 地区 + 运营商(ASN) */}
+          {/* 右栏：代理落地（直连时为当前出口） + 胶囊标签 + IP + 地区 + 运营商(ASN) */}
           <VStack
             alignment="leading"
             spacing={3}
@@ -418,7 +418,7 @@ export function IpCard({
           >
             <HStack spacing={6} alignment="center" frame={{ maxWidth: "infinity", height: 15 }}>
               <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
-                代理落地
+                {data.vpnOn ? "代理落地" : "当前出口"}
               </Text>
               <Spacer minLength={2} />
               {lineType && lineType !== "--" ? (

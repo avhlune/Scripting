@@ -542,10 +542,10 @@ export function shortCity(
 export function shortIsp(isp: string, org?: string): string {
   const raw = String(isp || org || "").trim()
   if (!raw) return "--"
-  if (/China Telecom|中国电信|Chinanet/i.test(raw)) return "中国电信"
-  if (/China Unicom|中国联通/i.test(raw)) return "中国联通"
-  if (/China Mobile|中国移动/i.test(raw)) return "中国移动"
-  if (/China Broadcasting|中国广电/i.test(raw)) return "中国广电"
+  if (/China\s*Telecom|Chinatelecom|ChinaNet|CTCC|中国电信/i.test(raw)) return "中国电信"
+  if (/China\s*Unicom|Chinaunicom|CUCC|中国联通/i.test(raw)) return "中国联通"
+  if (/China\s*Mobile|Chinamobile|CMCC|中国移动/i.test(raw)) return "中国移动"
+  if (/China\s*Broadcasting|Chinabroadnet|中国广电/i.test(raw)) return "中国广电"
   return raw
 }
 
@@ -1013,12 +1013,43 @@ function hasVpnInterface(): boolean {
       const lower = name.toLowerCase()
       if (!keywords.some((kw) => lower.includes(kw))) continue
       const list = Array.isArray(addresses) ? addresses : []
-      if (list.some((addr: any) => !addr.isInternal && addr.family === "IPv4")) {
+      if (
+        list.some(
+          (addr: any) =>
+            !addr.isInternal &&
+            (addr.family === "IPv4" ||
+              (addr.family === "IPv6" &&
+                !String(addr.address || "").trim().toLowerCase().startsWith("fe80:"))),
+        )
+      ) {
         return true
       }
     }
   } catch {}
   return false
+}
+
+/** IPv4-mapped IPv6 归一：::ffff:a.b.c.d / ::ffff:xxxx:xxxx → a.b.c.d */
+function normalizeMappedIp(ip: string): string {
+  const text = String(ip || "").trim().toLowerCase()
+  const dotted = text.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/)
+  if (dotted) return dotted[1]
+  const hex = text.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
+  if (hex) {
+    const hi = parseInt(hex[1], 16)
+    const lo = parseInt(hex[2], 16)
+    return [hi >> 8, hi & 255, lo >> 8, lo & 255].join(".")
+  }
+  return String(ip || "").trim()
+}
+
+/** 协议族判定（先做 IPv4-mapped 归一）：v4 / v6 / 空（无效） */
+function ipFamily(ip: string): "v4" | "v6" | "" {
+  const text = normalizeMappedIp(ip)
+  if (!text) return ""
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(text)) return "v4"
+  if (text.includes(":")) return "v6"
+  return ""
 }
 
 /** 综合判断代理状态（海外出口 / 国内直连对比 / 隧道接口） */
@@ -1028,11 +1059,18 @@ export function detectVpnState(
   directIp: string,
 ): { vpnOn: boolean; vpnStatus: string } {
   const overseas = !!countryCode && countryCode.toUpperCase() !== "CN"
-  const split = !!directIp && !!landingIp && directIp !== landingIp
+  const dIp = normalizeMappedIp(directIp)
+  const lIp = normalizeMappedIp(landingIp)
+  const dFamily = ipFamily(dIp)
+  const lFamily = ipFamily(lIp)
+  // 分流仅在同协议族且 IP 不同时成立；双栈网络下「直连 IPv4 / 落地 IPv6」属正常现象，不算分流
+  const split = !!dIp && !!lIp && !!dFamily && dFamily === lFamily && dIp !== lIp
   const hasTun = hasVpnInterface()
 
   if (split) return { vpnOn: true, vpnStatus: "分流代理" }
   if (overseas) {
+    // 海外落地 + 存在国内直连：同族已被 split 覆盖，此处跨族（IPv4 直连 / IPv6 落地）仍是分流
+    if (dIp && lIp && dIp !== lIp) return { vpnOn: true, vpnStatus: "分流代理" }
     return { vpnOn: true, vpnStatus: directIp ? "全局代理" : hasTun ? "VPN 已连接" : "代理" }
   }
   if (hasTun) return { vpnOn: true, vpnStatus: "VPN 已连接" }
