@@ -1005,6 +1005,15 @@ export function resolveIpapiSummary(
   }
 }
 
+function isCgnatIpv4(ip: string): boolean {
+  const m = String(ip || "").trim().match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/)
+  if (!m) return false
+  const a = Number(m[1])
+  const b = Number(m[2])
+  // 100.64.0.0/10（Tailscale 等内网组网段，不作为上网代理 VPN）
+  return a === 100 && b >= 64 && b <= 127
+}
+
 function hasVpnInterface(): boolean {
   try {
     const interfaces = Device.networkInterfaces()
@@ -1017,9 +1026,8 @@ function hasVpnInterface(): boolean {
         list.some(
           (addr: any) =>
             !addr.isInternal &&
-            (addr.family === "IPv4" ||
-              (addr.family === "IPv6" &&
-                !String(addr.address || "").trim().toLowerCase().startsWith("fe80:"))),
+            addr.family === "IPv4" &&
+            !isCgnatIpv4(String(addr.address || "")),
         )
       ) {
         return true
@@ -1072,6 +1080,10 @@ export function detectVpnState(
     // 海外落地 + 存在国内直连：同族已被 split 覆盖，此处跨族（IPv4 直连 / IPv6 落地）仍是分流
     if (dIp && lIp && dIp !== lIp) return { vpnOn: true, vpnStatus: "分流代理" }
     return { vpnOn: true, vpnStatus: directIp ? "全局代理" : hasTun ? "VPN 已连接" : "代理" }
+  }
+  // 国内直连与落地均已确认且未分流（同 IP 或国内双栈），直接判直连，不被系统 utun/组网干扰
+  if (dIp && lIp && (!countryCode || countryCode.toUpperCase() === "CN")) {
+    return { vpnOn: false, vpnStatus: "直连" }
   }
   if (hasTun) return { vpnOn: true, vpnStatus: "VPN 已连接" }
   return { vpnOn: false, vpnStatus: "直连" }
