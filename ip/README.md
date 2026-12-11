@@ -19,8 +19,7 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
 - **代理软件对接**：显示节点名与入口。
   - Surge：开启 HTTP API（`key@127.0.0.1:6171`），填地址与 key。节点名 + 入口 IP。
   - Stash / Clash(Mihomo)：开启外部控制器（默认 `http://127.0.0.1:9090`），填地址与 secret。节点名 + 节点服务器地址。
-  - Loon：安装插件 https://raw.githubusercontent.com/avhlune/Module/main/loon/IPWidgetBridge.plugin 。节点名自动获取；入口需在节点列表长按当前节点 → 运行「记录为小组件入口」。
-  - Shadowrocket、圈X、Egern 没有对外接口，读不到节点名，其余信息正常。
+  - Loon、Shadowrocket、圈X、Egern 没有对外接口，读不到节点名，其余信息正常。
 - **机场订阅**：填订阅链接，中号底栏显示剩余流量和重置天数。
 - **ipapi.is Key**：纯净度提示「出口不同」时填，免费申请 https://ipapi.is/ 。
 - **隐私**：IP 打码（`1.*.*.1`）、隐藏国内直连省市。

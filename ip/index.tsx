@@ -26,7 +26,6 @@ import { getSubSettings, saveSubSettings, hasSubConfigured, refreshSubData } fro
 import {
   CLIENT_LABEL,
   DEFAULT_ENDPOINT,
-  LOON_PLUGIN_URL,
   ProxyClient,
   clearProxySettings,
   getProxySettings,
@@ -35,7 +34,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.0.2"
+const APP_VERSION = "1.0.3"
 const IPAPI_SITE_URL = "https://ipapi.is/"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
@@ -113,7 +112,6 @@ const CLIENT_HELP: Record<ProxyClient, string> = {
   none: "不对接时，顶栏显示代理状态（如「分流代理」），其余信息照常显示。",
   surge: "Surge → 更多 → 通用 → HTTP API，设为 key@127.0.0.1:6171。下面地址填 http://127.0.0.1:6171，密钥填 key。可显示节点名 + 入口 IP。",
   clash: "Stash：设置 → 控制器（外部控制）开启，默认 http://127.0.0.1:9090；软路由 Mihomo 填局域网地址与 secret。可显示节点名，入口为节点服务器地址（软件返回时）。",
-  loon: "先在 Loon 安装「IP 小组件桥接」插件（下方按钮复制地址）。节点名自动获取；入口需在 Loon 节点列表长按当前节点 → 运行「记录为小组件入口」一次。",
 }
 
 function ProxyConfigView() {
@@ -154,7 +152,7 @@ function ProxyConfigView() {
         }}
       >
         <Section header={<Text>选择你用的代理软件</Text>} footer={<Text>{CLIENT_HELP[client]}</Text>}>
-          {(["none", "surge", "clash", "loon"] as ProxyClient[]).map((c) => (
+          {(["none", "surge", "clash"] as ProxyClient[]).map((c) => (
             <Button key={c} action={() => pick(c)}>
               <HStack>
                 <Text font={14} foregroundStyle={C_TITLE}>{CLIENT_LABEL[c]}</Text>
@@ -179,22 +177,6 @@ function ProxyConfigView() {
           </Section>
         ) : null}
 
-        {client === "loon" ? (
-          <Section header={<Text>Loon 插件</Text>}>
-            <LinkRow
-              icon="doc.on.doc"
-              title="复制「IP 小组件桥接」插件地址"
-              action={async () => {
-                const ok = await copyText(LOON_PLUGIN_URL)
-                await gAlert(
-                  ok
-                    ? "已复制。打开 Loon → 配置 → 插件 → 右上角「+」粘贴安装。"
-                    : `插件地址：\n${LOON_PLUGIN_URL}`,
-                )
-              }}
-            />
-          </Section>
-        ) : null}
       </List>
     </NavigationStack>
   )
@@ -327,13 +309,12 @@ function GuideView() {
         </Section>
         <Section header={<Text>哪些要配置</Text>}>
           <Q q="不配也能用" a="落地 IP、归属地、运营商、纯净度、国内直连都自动获取。" />
-          <Q q="代理软件对接（可选）" a="用来显示节点名和入口。支持 Surge、Stash / Clash(Mihomo)、Loon；Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
+          <Q q="代理软件对接（可选）" a="用来显示节点名和入口。支持 Surge、Stash / Clash(Mihomo)；Loon、Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
           <Q q="机场订阅（可选）" a="填订阅链接，中号底栏显示流量。" />
           <Q q="ipapi.is Key（可选）" a="纯净度提示「出口不同」时再填，免费申请。" />
         </Section>
         <Section header={<Text>常见问题</Text>} footer={<Text>{`ip v${APP_VERSION} · 密钥与订阅链接只存本机 Keychain`}</Text>}>
-          <Q q="入口显示的是域名？" a="Stash / Loon 返回的是节点服务器地址，可能是域名；Surge 返回实际连接的 IP。" />
-          <Q q="Loon 入口不显示？" a="入口需要记录一次：Loon 节点列表长按当前节点 → 运行「记录为小组件入口」。换节点后重新记录。" />
+          <Q q="入口显示的是域名？" a="Stash 返回的是节点服务器地址，可能是域名；Surge 返回实际连接的 IP。" />
           <Q q="多久刷新一次？" a="系统约每 30 分钟刷新一次，5 分钟内复用缓存；单次最多等 7 秒，超时显示上次结果。" />
         </Section>
       </List>
@@ -395,7 +376,7 @@ export default function ConfigView() {
           <StatusRow
             on={proxyOn}
             title="代理软件对接"
-            sub={proxyOn ? `${CLIENT_LABEL[proxy.client]} · 显示节点名与入口` : "可选 · Surge / Stash / Clash / Loon"}
+            sub={proxyOn ? `${CLIENT_LABEL[proxy.client]} · 显示节点名与入口` : "可选 · Surge / Stash / Clash"}
             button={proxyOn ? "修改" : "去配置"}
             action={async () => {
               await Navigation.present(<ProxyConfigView />)

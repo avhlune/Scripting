@@ -2,7 +2,7 @@
 
 ## ip
 
-落地 IP、纯净度、节点名与入口（Surge / Stash / Clash / Loon）、机场流量。
+落地 IP、纯净度、节点名与入口（Surge / Stash / Clash）、机场流量。
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
 

@@ -2,33 +2,26 @@
 // 代理软件对接：读取最终节点名与入口地址
 //   - Surge：HTTP API（/v1/requests/recent + 策略组展开），节点名 + 入口 IP
 //   - Clash / Stash / Mihomo：REST API（/connections + /proxies），节点名 + 入口（节点 server）
-//   - Loon：配合 Module 仓库的 IPWidgetBridge 插件（本地假域名拦截），节点名 + 入口（需长按节点记录）
 // 配置只存本机 Keychain，键名前缀 ipw_
 // ============================================================
 import { fetch } from "scripting"
 
-export type ProxyClient = "none" | "surge" | "clash" | "loon"
+export type ProxyClient = "none" | "surge" | "clash"
 
 export const PROXY_CLIENT_KEY = "ipw_proxy_client"
 export const PROXY_ENDPOINT_KEY = "ipw_proxy_endpoint"
 export const PROXY_SECRET_KEY = "ipw_proxy_secret"
 
-export const LOON_BRIDGE_URL = "http://ip-widget.local/loon-meta"
-export const LOON_PLUGIN_URL =
-  "https://raw.githubusercontent.com/avhlune/Module/main/loon/IPWidgetBridge.plugin"
-
 export const CLIENT_LABEL: Record<ProxyClient, string> = {
   none: "未对接",
   surge: "Surge",
   clash: "Stash / Clash",
-  loon: "Loon",
 }
 
 export const DEFAULT_ENDPOINT: Record<ProxyClient, string> = {
   none: "",
   surge: "http://127.0.0.1:6171",
   clash: "http://127.0.0.1:9090",
-  loon: "",
 }
 
 export interface ProxySettings {
@@ -53,7 +46,7 @@ function kGet(k: string): string {
 
 export function getProxySettings(): ProxySettings {
   const raw = kGet(PROXY_CLIENT_KEY) as ProxyClient
-  const client: ProxyClient = ["surge", "clash", "loon"].includes(raw) ? raw : "none"
+  const client: ProxyClient = ["surge", "clash"].includes(raw) ? raw : "none"
   return {
     client,
     endpoint: kGet(PROXY_ENDPOINT_KEY) || DEFAULT_ENDPOINT[client],
@@ -206,23 +199,12 @@ async function clashMeta(s: ProxySettings): Promise<ProxyMeta | null> {
   return { policyName: builtinZh(leaf), entrance }
 }
 
-// ─────────────────────────── Loon ───────────────────────────
-async function loonMeta(): Promise<ProxyMeta | null> {
-  const j = await getJson(`${LOON_BRIDGE_URL}?t=${Date.now()}`, {}, 1800)
-  if (!j || j.client !== "loon") return null
-  return {
-    policyName: String(j.policyName || "").trim(),
-    entrance: String(j.entranceHost || "").trim(),
-  }
-}
-
 /** 统一入口：按设置的客户端查询节点名与入口 */
 export async function queryProxyMeta(): Promise<ProxyMeta | null> {
   const s = getProxySettings()
   try {
     if (s.client === "surge") return s.secret.trim() ? await surgeMeta(s) : null
     if (s.client === "clash") return await clashMeta(s)
-    if (s.client === "loon") return await loonMeta()
   } catch {}
   return null
 }
@@ -243,14 +225,5 @@ export async function probeProxy(): Promise<string> {
     const j = await getJson(`${base}/version`, h, 4000)
     return j ? `✓ 连接正常（${j.meta ? "Mihomo" : "Clash API"} ${j.version || ""}）` : "连不上 API，检查地址、端口与 Secret"
   }
-  const j = await getJson(`${LOON_BRIDGE_URL}?t=${Date.now()}`, {}, 4000)
-  if (!j || j.client !== "loon") return "没收到 Loon 桥接响应：确认已安装 IP 小组件桥接插件且 Loon 已开启"
-  const rec: string[] = Array.isArray(j.recorded) ? j.recorded : []
-  return [
-    "✓ Loon 桥接正常",
-    `追踪策略组：${j.group || "-"}`,
-    `当前节点：${j.policyName || "未知"}`,
-    `入口：${j.entranceHost || "未匹配到记录"}`,
-    `已记录节点：${rec.length ? rec.join("、") : "无"}`,
-  ].join("\n")
+  return "未选择代理软件"
 }
