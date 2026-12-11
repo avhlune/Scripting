@@ -1,4 +1,4 @@
-# ip 小组件
+# IP 小组件
 
 Scripting 桌面小组件：落地 IP、中文归属地、运营商、纯净度、家宽/机房与原生/广播，支持显示节点名和入口，中号底栏可显示机场流量。
 
@@ -9,12 +9,12 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
 ## 添加到桌面
 
 1. 长按桌面空白处 → 左上角「+」→ 搜索 Scripting → 选小号或中号（推荐中号）。
-2. 长按小组件 → 编辑小组件 → Script 选 `ip`。参数不用填。
+2. 长按小组件 → 编辑小组件 → Script 选 `IP`。参数不用填。
 3. 右上角圆形按钮可手动刷新。
 
 ## 可选配置
 
-在 Scripting 里点开 `ip` 进入设置页：
+在 Scripting 里点开 `IP` 进入设置页：
 
 - **代理软件对接**：显示节点名与入口。
   - Surge：开启 HTTP API（`key@127.0.0.1:6171`），填地址与 key。节点名 + 入口 IP。

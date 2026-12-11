@@ -25,7 +25,7 @@ import {
 } from "./magpie"
 import { WIDGET_OPTIONS } from "./types"
 
-const APP_VERSION = "2.0.1"
+const APP_VERSION = "2.0.2"
 const gPrompt = (o: any) => Dialog.prompt(o)
 const gAlert = (m: string) => Dialog.alert(m)
 const gConfirm = (m: string) => Dialog.confirm(m)
@@ -35,7 +35,7 @@ const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 async function copyParam(id: string) {
   try {
     await (globalThis as any).Pasteboard?.setString(id)
-    await gAlert(`已复制参数「${id}」\n\n长按小组件 → 编辑小组件 → Script 选 magpie → Parameter 粘贴。`)
+    await gAlert(`已复制参数「${id}」\n\n长按小组件 → 编辑小组件 → Script 选 Magpie → Parameter 粘贴。`)
   } catch {
     await gAlert(`参数：${id}`)
   }
@@ -133,13 +133,13 @@ export default function ConfigView() {
   return (
     <NavigationStack>
       <List
-        navigationTitle="magpie"
+        navigationTitle="Magpie"
         navigationBarTitleDisplayMode="large"
         toolbar={{ confirmationAction: <Button title="完成" action={() => { Widget.reloadAll(); dismiss() }} /> }}
       >
         <Section header={<Text>快速上手</Text>}>
           <Text font={12.5} foregroundStyle={C_SUB}>
-            1. 下方粘贴 Magpie 管理台链接（http://地址:3430/?k=密钥）。{"\n"}2. 桌面添加 Scripting 小组件 → 编辑小组件 → Script 选 magpie。{"\n"}3. Parameter 填 magpie 或 workbuddy；留空时中号显示 Magpie、小号显示 WorkBuddy。
+            1. 下方粘贴 Magpie 管理台链接（http://地址:3430/?k=密钥）。{"\n"}2. 桌面添加 Scripting 小组件 → 编辑小组件 → Script 选 Magpie。{"\n"}3. Parameter 填 magpie 或 workbuddy；留空时中号显示 Magpie、小号显示 WorkBuddy。
           </Text>
         </Section>
 
@@ -153,7 +153,7 @@ export default function ConfigView() {
           </HStack>
         </Section>
 
-        <Section header={<Text>看板</Text>} footer={<Text>{`magpie v${APP_VERSION} · 两个看板都支持小号与中号`}</Text>}>
+        <Section header={<Text>看板</Text>} footer={<Text>{`Magpie v${APP_VERSION} · 两个看板都支持小号与中号`}</Text>}>
           {WIDGET_OPTIONS.map((o) => (
             <VStack key={o.id} alignment="leading" spacing={8} padding={{ top: 4, bottom: 4 }}>
               <Text font={15} fontWeight="bold" foregroundStyle={C_TITLE}>{o.name}</Text>

@@ -34,7 +34,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.0.4"
+const APP_VERSION = "1.0.5"
 const IPAPI_SITE_URL = "https://ipapi.is/"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
@@ -300,7 +300,7 @@ function GuideView() {
       >
         <Section header={<Text>添加到桌面</Text>}>
           <Q q="1. 添加小组件" a="长按桌面空白处 → 左上角「+」→ 搜索 Scripting → 选小号或中号（推荐中号）。" />
-          <Q q="2. 选择脚本" a="长按小组件 → 编辑小组件 → Script 选 ip。参数不用填。" />
+          <Q q="2. 选择脚本" a="长按小组件 → 编辑小组件 → Script 选 IP。参数不用填。" />
           <Q q="3. 完成" a="回到桌面即可显示。右上角圆形按钮可手动刷新。" />
         </Section>
         <Section header={<Text>卡片内容</Text>}>
@@ -313,7 +313,7 @@ function GuideView() {
           <Q q="机场订阅（可选）" a="填订阅链接，中号底栏显示流量。" />
           <Q q="ipapi.is Key（可选）" a="纯净度提示「出口不同」时再填，免费申请。" />
         </Section>
-        <Section header={<Text>常见问题</Text>} footer={<Text>{`ip v${APP_VERSION} · 密钥与订阅链接只存本机 Keychain`}</Text>}>
+        <Section header={<Text>常见问题</Text>} footer={<Text>{`IP v${APP_VERSION} · 密钥与订阅链接只存本机 Keychain`}</Text>}>
           <Q q="入口显示的是域名？" a="Stash 返回的是节点服务器地址，可能是域名；Surge 返回实际连接的 IP。" />
           <Q q="多久刷新一次？" a="系统约每 30 分钟刷新一次，5 分钟内复用缓存；单次最多等 7 秒，超时显示上次结果。" />
         </Section>
@@ -351,7 +351,7 @@ export default function ConfigView() {
   return (
     <NavigationStack>
       <List
-        navigationTitle="ip"
+        navigationTitle="IP"
         navigationBarTitleDisplayMode="large"
         toolbar={{
           confirmationAction: (
@@ -367,7 +367,7 @@ export default function ConfigView() {
       >
         <Section header={<Text>快速上手</Text>}>
           <Text font={12.5} foregroundStyle={C_SUB}>
-            桌面添加 Scripting 小组件 → 编辑小组件 → Script 选 ip，不用填参数。以下配置都是可选的。
+            桌面添加 Scripting 小组件 → 编辑小组件 → Script 选 IP，不用填参数。以下配置都是可选的。
           </Text>
           <LinkRow icon="book.fill" title="查看完整使用说明" action={() => Navigation.present(<GuideView />)} />
         </Section>
@@ -417,7 +417,7 @@ export default function ConfigView() {
           ) : null}
         </Section>
 
-        <Section header={<Text>预览</Text>} footer={<Text>{`ip v${APP_VERSION}`}</Text>}>
+        <Section header={<Text>预览</Text>} footer={<Text>{`IP v${APP_VERSION}`}</Text>}>
           <HStack spacing={10}>
             <Button title="小号预览" buttonStyle="bordered" action={() => preview("systemSmall")} />
             <Button title="中号预览" buttonStyle="borderedProminent" action={() => preview("systemMedium")} />

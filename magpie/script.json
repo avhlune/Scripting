@@ -2,8 +2,8 @@
   "color": "#8B5CF6",
   "iconImage": "",
   "localizedNames": {
-    "en": "magpie",
-    "zh": "magpie"
+    "en": "Magpie",
+    "zh": "Magpie"
   },
   "runInApp": true,
   "entry": "index.tsx",
@@ -12,9 +12,9 @@
     "homepage": "https://github.com/avhlune/Scripting",
     "name": "avhlune"
   },
-  "name": "magpie",
+  "name": "Magpie",
   "icon": "bird.fill",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "remoteResource": null,
   "contributors": [],
   "localizedDescriptions": {

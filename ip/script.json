@@ -2,8 +2,8 @@
   "color": "#7C3AED",
   "iconImage": "",
   "localizedNames": {
-    "en": "ip",
-    "zh": "ip"
+    "en": "IP",
+    "zh": "IP"
   },
   "runInApp": true,
   "entry": "index.tsx",
@@ -12,9 +12,9 @@
     "homepage": "https://github.com/avhlune/Scripting",
     "name": "avhlune"
   },
-  "name": "ip",
+  "name": "IP",
   "icon": "antenna.radiowaves.left.and.right",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "remoteResource": null,
   "contributors": [],
   "localizedDescriptions": {
