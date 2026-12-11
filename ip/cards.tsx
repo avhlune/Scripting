@@ -297,7 +297,7 @@ export function IpCard({
 
     const hasSubBar = Boolean(sub)
     const subPct = sub ? Math.round(sub.pct * 10) / 10 : 0
-    const subColor = sub ? remainColor(100 - sub.pct) : THEME.blue
+    const subColor = THEME.purple
     const subRemain = sub && sub.totalBytes > 0 ? `剩 ${fmtGB(sub.remainBytes)}G` : "待更新"
     const subRight =
       sub && sub.daysToReset > 0
