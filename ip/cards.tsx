@@ -162,7 +162,7 @@ function shortSubName(name: string): string {
 function tagPillBg(tone: "green" | "orange" | "yellow" | "blue" | "red" | "dim") {
   if (tone === "green") return "rgba(92,224,168,0.18)" as any
   if (tone === "orange" || tone === "yellow") return "rgba(255,198,97,0.18)" as any
-  if (tone === "blue") return "rgba(126,200,255,0.18)" as any
+  if (tone === "blue") return "rgba(37,99,235,0.18)" as any
   if (tone === "red") return "rgba(255,138,128,0.20)" as any
   return "rgba(255,255,255,0.12)" as any
 }
@@ -518,7 +518,7 @@ export function IpCard({
             <Image
               systemName="paperplane.fill"
               font={{ name: "system", size: 9.5 }}
-              foregroundStyle={THEME.blue}
+              foregroundStyle={THEME.purple}
             />
             <Text
               font={9.5}
@@ -532,7 +532,7 @@ export function IpCard({
             <Text
               font={9.5}
               fontWeight="bold"
-              foregroundStyle={THEME.blue}
+              foregroundStyle={THEME.purple}
               monospacedDigit
               lineLimit={1}
               minScaleFactor={0.75}

@@ -9,13 +9,13 @@ export const THEME = {
   muted: { light: "rgba(255,255,255,0.76)", dark: "rgba(255,255,255,0.76)" } as any,
   dim: { light: "rgba(255,255,255,0.62)", dark: "rgba(255,255,255,0.62)" } as any,
   accent: { light: "#BFD7FF", dark: "#BFD7FF" } as any,
-  blue: { light: "#7EC8FF", dark: "#7EC8FF" } as any,
+  blue: { light: "#2563EB", dark: "#2563EB" } as any,
   green: { light: "#5CE0A8", dark: "#5CE0A8" } as any,
   orange: { light: "#FFC661", dark: "#FFC661" } as any,
   // 和 orange 同值：全局只保留一种"警告黄"，避免深浅两套黄同时出现
   yellow: { light: "#FFC661", dark: "#FFC661" } as any,
   red: { light: "#FF8A80", dark: "#FF8A80" } as any,
-  purple: { light: "#C4A7FF", dark: "#C4A7FF" } as any,
+  purple: { light: "#8B5CF6", dark: "#8B5CF6" } as any,
   track: { light: "rgba(255,255,255,0.22)", dark: "rgba(255,255,255,0.22)" } as any,
   border: { light: "rgba(255,255,255,0.14)", dark: "rgba(255,255,255,0.14)" } as any,
   // 半透明深色底：壁纸透一点，文字区域始终有压暗层
