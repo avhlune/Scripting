@@ -159,23 +159,13 @@ function shortSubName(name: string): string {
   return s.length > 8 ? s.slice(0, 8) + "…" : s
 }
 
-function tagPillBg(tone: "green" | "orange" | "yellow" | "blue" | "red" | "dim") {
-  if (tone === "green") return "rgba(92,224,168,0.18)" as any
-  if (tone === "orange" || tone === "yellow") return "rgba(255,198,97,0.18)" as any
-  if (tone === "blue") return "rgba(37,99,235,0.18)" as any
-  if (tone === "red") return "rgba(255,138,128,0.20)" as any
-  return "rgba(255,255,255,0.12)" as any
-}
-
-function TagPill({
+function TagText({
   text,
   fg,
-  bg,
-  font = 8.5,
+  font = 9.5,
 }: {
   text: string
   fg: any
-  bg: any
   font?: number
 }) {
   return (
@@ -185,11 +175,6 @@ function TagPill({
       foregroundStyle={fg}
       lineLimit={1}
       minScaleFactor={0.75}
-      padding={{ top: 1.5, bottom: 1.5, leading: 4.5, trailing: 4.5 }}
-      background={{
-        style: bg,
-        shape: { type: "rect", cornerRadius: 4.5, style: "continuous" },
-      }}
     >
       {text}
     </Text>
@@ -431,16 +416,16 @@ export function IpCard({
             spacing={3}
             frame={{ maxWidth: "infinity", alignment: "leading" }}
           >
-            <HStack spacing={3.5} alignment="center" frame={{ maxWidth: "infinity", height: 15 }}>
+            <HStack spacing={6} alignment="center" frame={{ maxWidth: "infinity", height: 15 }}>
               <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
                 代理落地
               </Text>
               <Spacer minLength={2} />
               {lineType && lineType !== "--" ? (
-                <TagPill text={lineType} fg={lineColor} bg={tagPillBg(lineTone)} font={8.5} />
+                <TagText text={lineType} fg={lineColor} font={9.5} />
               ) : null}
               {originTag && originTag !== "--" ? (
-                <TagPill text={originTag} fg={originColor} bg={tagPillBg(originTone)} font={8.5} />
+                <TagText text={originTag} fg={originColor} font={9.5} />
               ) : null}
             </HStack>
             <Text
@@ -648,13 +633,13 @@ export function IpCard({
 
       <Spacer minLength={4.5} />
 
-      {/* 属性胶囊 + 纯净度 */}
-      <HStack spacing={3.5} alignment="center" frame={{ maxWidth: "infinity" }}>
+      {/* 属性标签 + 纯净度 */}
+      <HStack spacing={5} alignment="center" frame={{ maxWidth: "infinity" }}>
         {lineType && lineType !== "--" ? (
-          <TagPill text={lineType} fg={lineColor} bg={tagPillBg(lineTone)} font={8.5} />
+          <TagText text={lineType} fg={lineColor} font={9.5} />
         ) : null}
         {originTag && originTag !== "--" ? (
-          <TagPill text={originTag} fg={originColor} bg={tagPillBg(originTone)} font={8.5} />
+          <TagText text={originTag} fg={originColor} font={9.5} />
         ) : null}
         <Spacer minLength={3} />
         {data.puritySource === "ippure" && data.riskValue >= 0 ? (
