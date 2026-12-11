@@ -145,7 +145,7 @@ export async function refreshIpData(): Promise<IpCardData> {
     const [landing, ippure, direct] = await Promise.all([
       fetchIpApi("", 3800),
       fetchIppure(3800),
-      fetchDirectInfo().catch(() => null),
+      fetchDirectInfo(prev.directIp).catch(() => null),
     ])
 
     const hasLanding = Boolean(landing && landing.ip)
@@ -301,8 +301,8 @@ export async function refreshIpData(): Promise<IpCardData> {
       isHomeBroadband: originTag,
       riskValue,
       directIp,
-      directPlace: direct?.place || "",
-      directIsp: direct?.isp || "",
+      directPlace: direct?.place || (directIp && directIp === prev.directIp ? prev.directPlace : ""),
+      directIsp: direct?.isp || (directIp && directIp === prev.directIp ? prev.directIsp : ""),
       entranceIp,
       entrancePlace,
       entranceIsp,

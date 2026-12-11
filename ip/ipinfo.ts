@@ -1,7 +1,7 @@
 // ============================================================
 // IP 探测与纯净度解析层（与 NetworkInfo.sgmodule 逻辑完全对齐）
 //   1. 真实落地：ip-api.com（含 hosting/proxy/mobile/as 中文地区）
-//   2. 国内直连：myip4.ipip.net/json（纯 IPv4，失败降级 speedtest.cn）
+//   2. 国内直连：myip4.ipip.net/json（纯 IPv4；失败降级腾讯/花生壳取完整 IPv4 + speedtest.cn 补归属地）
 //   3. 纯净度主源：my.ippure.com/v1/info + RIPEstat ASN 持有者（30 天缓存）
 //   4. 纯净度互补：当 IPPure 出口与真实落地不同（或超时）且配置了 ipapi.is Key，
 //      用 Authorization: Bearer <key> 查询 api.ipapi.is/?q=<落地IP>（同 IP 缓存 10 分钟）
@@ -10,6 +10,8 @@ import { fetch, Device } from "scripting"
 import type { PurityLevel } from "./types"
 
 const DIRECT_URL = "https://myip4.ipip.net/json"
+const DIRECT_FALLBACK_QQ_URL = "https://vv.video.qq.com/checktime?otype=json"
+const DIRECT_FALLBACK_ORAY_URL = "https://ddns.oray.com/checkip"
 const SPEEDTEST_IP_URL = "https://api-v3.speedtest.cn/ip"
 const IPAPI_FIELDS = "status,country,countryCode,regionName,city,isp,org,as,hosting,proxy,mobile,query"
 const IPPURE_URL = "https://my.ippure.com/v1/info"
@@ -630,8 +632,41 @@ export async function fetchSpeedtestIp(ip = "", timeoutMs = 2600): Promise<Direc
   }
 }
 
-/** 国内直连 IPv4：优先纯 IPv4 的 myip4.ipip.net/json，失败降级 speedtest.cn */
-export async function fetchDirectInfo(): Promise<DirectInfo | null> {
+function isPlainIpv4(ip: string): boolean {
+  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test((ip || "").trim())
+}
+
+/** 备用纯 IPv4 出口探测（仅选无 AAAA 记录且国内直连的源，保证不带星号且不出 IPv6） */
+async function fetchPlainCnIpv4(timeoutMs = 2200): Promise<string> {
+  try {
+    const res: any = await fetchWithTimeout(
+      DIRECT_FALLBACK_QQ_URL,
+      { headers: { "User-Agent": MOBILE_UA } },
+      timeoutMs,
+    )
+    if (res && res.ok) {
+      const text = await res.text().catch(() => "")
+      const m = text.match(/"ip"\s*:\s*"(\d{1,3}(?:\.\d{1,3}){3})"/)
+      if (m && m[1]) return m[1]
+    }
+  } catch {}
+  try {
+    const res: any = await fetchWithTimeout(
+      DIRECT_FALLBACK_ORAY_URL,
+      { headers: { "User-Agent": MOBILE_UA } },
+      Math.min(timeoutMs, 1800),
+    )
+    if (res && res.ok) {
+      const text = await res.text().catch(() => "")
+      const m = text.match(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/)
+      if (m && m[1]) return m[1]
+    }
+  } catch {}
+  return ""
+}
+
+/** 国内直连 IPv4：优先 myip4.ipip.net/json，失败并行降级（腾讯/花生壳取完整 IP + speedtest.cn 补归属地） */
+export async function fetchDirectInfo(prevDirectIp = ""): Promise<DirectInfo | null> {
   try {
     const res: any = await fetchWithTimeout(
       DIRECT_URL,
@@ -641,7 +676,8 @@ export async function fetchDirectInfo(): Promise<DirectInfo | null> {
     if (res && res.ok) {
       const json: any = await res.json().catch(() => null)
       const data = json && json.data
-      if (data && data.ip) {
+      const rawIp = data && data.ip ? String(data.ip).trim() : ""
+      if (rawIp && !rawIp.includes("*")) {
         const loc = Array.isArray(data.location) ? data.location : []
         const country = String(loc[0] || "").trim()
         const prov = cleanCnPart(String(loc[1] || ""))
@@ -650,7 +686,7 @@ export async function fetchDirectInfo(): Promise<DirectInfo | null> {
         const cc = country === "中国" || !country ? "CN" : ""
         const parts = [prov, city && city !== prov ? city : ""].filter(Boolean)
         return {
-          ip: String(data.ip).trim(),
+          ip: rawIp,
           countryCode: cc,
           place: parts.join(" ") || country,
           isp: normalizeCnIsp(rawIsp),
@@ -658,7 +694,31 @@ export async function fetchDirectInfo(): Promise<DirectInfo | null> {
       }
     }
   } catch {}
-  return await fetchSpeedtestIp("", 2600)
+
+  const [plainIp, st] = await Promise.all([
+    fetchPlainCnIpv4(2200),
+    fetchSpeedtestIp("", 2200),
+  ])
+
+  let resolvedIp = plainIp
+  if (!resolvedIp && st && st.ip) {
+    if (!st.ip.includes("*")) {
+      resolvedIp = st.ip
+    } else {
+      const prefix = st.ip.slice(0, st.ip.indexOf("*"))
+      if (prefix && isPlainIpv4(prevDirectIp) && prevDirectIp.startsWith(prefix)) {
+        resolvedIp = prevDirectIp
+      }
+    }
+  }
+
+  if (!resolvedIp && !st) return null
+  return {
+    ip: resolvedIp,
+    countryCode: st?.countryCode || "CN",
+    place: st?.place || "",
+    isp: st?.isp || "",
+  }
 }
 
 /** 查询 IPPure 纯净度 */
