@@ -245,5 +245,12 @@ export async function probeProxy(): Promise<string> {
   }
   const j = await getJson(`${LOON_BRIDGE_URL}?t=${Date.now()}`, {}, 4000)
   if (!j || j.client !== "loon") return "没收到 Loon 桥接响应：确认已安装 IP 小组件桥接插件且 Loon 已开启"
-  return `✓ Loon 桥接正常（当前节点：${j.policyName || "未知"}${j.entranceHost ? `，入口 ${j.entranceHost}` : "，入口未记录"}）`
+  const rec: string[] = Array.isArray(j.recorded) ? j.recorded : []
+  return [
+    "✓ Loon 桥接正常",
+    `追踪策略组：${j.group || "-"}`,
+    `当前节点：${j.policyName || "未知"}`,
+    `入口：${j.entranceHost || "未匹配到记录"}`,
+    `已记录节点：${rec.length ? rec.join("、") : "无"}`,
+  ].join("\n")
 }
