@@ -365,7 +365,7 @@ export function IpCard({
               <Spacer minLength={0} />
             </HStack>
             <Text
-              font={14.5}
+              font={markIP ? 18 : 14.5}
               fontWeight="bold"
               monospacedDigit
               foregroundStyle={THEME.text}
@@ -444,7 +444,7 @@ export function IpCard({
               ) : null}
             </HStack>
             <Text
-              font={14.5}
+              font={markIP ? 18 : 14.5}
               fontWeight="bold"
               monospacedDigit
               foregroundStyle={THEME.text}
@@ -613,7 +613,7 @@ export function IpCard({
 
       {/* 真实落地 IP */}
       <Text
-        font={17.5}
+        font={markIP ? 22 : 17.5}
         fontWeight="bold"
         monospacedDigit
         foregroundStyle={THEME.text}
