@@ -1,0 +1,27 @@
+{
+  "color": "#5CE0A8",
+  "iconImage": "",
+  "localizedNames": {
+    "en": "Mi Home",
+    "zh": "米家"
+  },
+  "runInApp": true,
+  "entry": "index.tsx",
+  "intentInputTypes": [],
+  "author": {
+    "homepage": "https://github.com/avhlune/Scripting",
+    "name": "avhlune"
+  },
+  "name": "米家",
+  "icon": "house.fill",
+  "version": "1.0.0",
+  "remoteResource": null,
+  "contributors": [],
+  "localizedDescriptions": {
+    "en": "Mi Home multi-device widget: temp/humidity sensor row plus tappable switch tiles (small & medium), direct Xiaomi cloud API.",
+    "zh": "米家多设备小组件：温湿度传感器 + 可点按开关磁贴（小号与中号），直连小米云 API"
+  },
+  "remoteDefinitionId": null,
+  "description": "米家多设备小组件：温湿度传感器 + 可点按开关磁贴（小号与中号），直连小米云 API",
+  "permissions": null
+}
