@@ -19,7 +19,7 @@ import {
 } from "./mijia"
 import { resolveMapping } from "./miot_spec"
 
-const APP_VERSION = "1.0.3"
+const APP_VERSION = "1.0.4"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const C_GREEN = { light: "#10B981", dark: "#5CE0A8" } as any

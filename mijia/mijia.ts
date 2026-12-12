@@ -9,7 +9,7 @@ import {
   MiCloudError, hasAuth, getDeviceList, getProps, getUserDeviceData, setProps,
   MiDevice, PropParam,
 } from "./mi_cloud"
-import { DeviceMapping, getCachedMapping, resolveMapping } from "./miot_spec"
+import { DeviceMapping, getCachedMapping, lastReason, resolveMapping } from "./miot_spec"
 
 export const ST_SELECTED = "mj_selected"
 export const ST_DEVICES = "mj_devices"
@@ -286,7 +286,7 @@ export async function refreshMijiaData(): Promise<MijiaData> {
         updatedAt: now,
       }
       if (!m || m.kind === "unknown") {
-        tile.error = "暂不支持"
+        tile.error = `未识别：${lastReason[s.model] || "原因未知"} · ${s.model}`
         tile.online = old?.online ?? true
         tiles.push(tile)
         continue

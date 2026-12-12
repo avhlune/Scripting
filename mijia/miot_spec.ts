@@ -102,15 +102,17 @@ async function urnForModel(model: string): Promise<string | null> {
   return cached?.map?.[model] || null
 }
 
+export const lastReason: Record<string, string> = {}
+
 /** 拉取并精简 instance spec，缓存 30 天 */
 async function specForModel(model: string, specType?: string): Promise<SlimSpec | null> {
   const key = ST_SPEC_PREFIX + model
   try {
     const cached = Storage.get<SlimSpec>(key, { shared: true }) || Storage.get<SlimSpec>(key)
-    if (cached && Date.now() - Number(cached.at || 0) < SPEC_TTL && Array.isArray(cached.services)) return cached
+    if (cached && Date.now() - Number(cached.at || 0) < SPEC_TTL && Array.isArray(cached.services) && cached.services.length) return cached
   } catch {}
   const urn = specType || (await urnForModel(model))
-  if (!urn) return null
+  if (!urn) { lastReason[model] = specType === undefined ? "无型号信息" : "型号表查不到"; return null }
   try {
     const json = await fetchJson(`${SPEC_BASE}/instance?type=${encodeURIComponent(urn)}`, 15000)
     const services: SlimService[] = (json?.services || []).map((s: any) => ({
@@ -123,13 +125,15 @@ async function specForModel(model: string, specType?: string): Promise<SlimSpec 
         format: String(p.format || ""),
       })),
     }))
+    if (!services.length) { lastReason[model] = "spec 为空"; return null }
     const slim: SlimSpec = { at: Date.now(), services }
     try {
       Storage.set(key, slim, { shared: true })
       Storage.set(key, slim)
     } catch {}
     return slim
-  } catch {
+  } catch (e: any) {
+    lastReason[model] = "spec 拉取失败 " + String(e?.message || e).slice(0, 30)
     return null
   }
 }
@@ -204,15 +208,33 @@ export function saveMapping(m: DeviceMapping) {
   } catch {}
 }
 
+/** 内置映射：spec 网站在手机上拉不到时直接用（数据来自 miot-spec.org 实测） */
+const BUILTIN: Record<string, Partial<DeviceMapping>> = {
+  "miaomiaoce.sensor_ht.t9": { kind: "sensor", temperature: { siid: 3, piid: 1001 }, humidity: { siid: 3, piid: 1002 }, battery: { siid: 2, piid: 1003 }, bleFallback: true },
+  "miaomiaoce.sensor_ht.t2": { kind: "sensor", temperature: { siid: 3, piid: 1001 }, humidity: { siid: 3, piid: 1002 }, battery: { siid: 2, piid: 1003 }, bleFallback: true },
+  "lumi.acpartner.mcn02": { kind: "switch", on: { siid: 2, piid: 1 }, onService: "air-conditioner", power: { siid: 5, piid: 1 } },
+  "yeelink.light.lamp22": { kind: "switch", on: { siid: 2, piid: 1 }, onService: "light" },
+}
+
 /** 解析设备映射：优先缓存，缺失时拉 spec（设置页 / 刷新时调用） */
 export async function resolveMapping(did: string, model: string, force = false, specType?: string): Promise<DeviceMapping | null> {
   if (!force) {
     const cached = getCachedMapping(did)
     if (cached && cached.model === model && cached.kind !== "unknown") return cached
   }
+  const b = BUILTIN[model]
+  if (b) {
+    const m = { did, model, resolvedAt: Date.now(), ...b } as DeviceMapping
+    saveMapping(m)
+    return m
+  }
   const spec = await specForModel(model, specType)
   if (!spec) {
     // spec 拉不到：蓝牙温湿度计常见，按传感器 + 事件兜底处理；其他设备不猜
+    if (/\.(plug|outlet|switch|light|lamp|bulb)\b|\.plug\.|\.light\./i.test(model)) {
+      const guess: DeviceMapping = { did, model, kind: "switch", on: { siid: 2, piid: 1 }, resolvedAt: Date.now() }
+      return guess
+    }
     if (/sensor_ht|thermo|hygro|weather|temp|humid/i.test(model)) {
       const guess: DeviceMapping = {
         did, model, kind: "sensor", resolvedAt: Date.now(), bleFallback: true,
@@ -223,6 +245,7 @@ export async function resolveMapping(did: string, model: string, force = false, 
     return null
   }
   const m = mappingFromSpec(did, model, spec)
+  if (m.kind === "unknown") lastReason[model] = "spec 无开关/温湿度属性"
   if (m.kind !== "unknown") saveMapping(m)
   return m
 }
