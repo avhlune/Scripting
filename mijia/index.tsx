@@ -5,12 +5,12 @@
 // ============================================================
 
 import {
-  Button, HStack, Image, List, Navigation, NavigationStack, QRImage, Script,
+  AbortController, Button, HStack, Image, List, Navigation, NavigationStack, QRImage, Script,
   Section, Spacer, Text, VStack, Widget, useEffect, useRef, useState,
 } from "scripting"
 import {
   clearAuth, completeQrLogin, createQrSession, getAuth, getCountry, hasAuth,
-  loginWithPassword, pollQrLogin, setCountry, QrSession,
+  loginWithPassword, runQrPollLoop, setCountry, QrSession,
 } from "./mi_cloud"
 import {
   MAX_SELECTED, getCachedDevices, getSelected, refreshDeviceList, refreshMijiaData,
@@ -18,63 +18,119 @@ import {
 } from "./mijia"
 import { resolveMapping } from "./miot_spec"
 
-const APP_VERSION = "1.0.0"
+const APP_VERSION = "1.0.1"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const C_GREEN = { light: "#10B981", dark: "#5CE0A8" } as any
 
 // ── 扫码登录页 ──
 
-function QrLoginView({ session }: { session: QrSession }) {
+const QR_HINT = "请用 米家 App「我的 → 扫一扫」或小米账号扫码"
+const QR_EXPIRED = "二维码已过期，请点「刷新二维码」"
+
+/** 旧版 Scripting 若没有 AbortController，退化为只靠 generation token 丢弃旧轮询 */
+function newAbort(): AbortController | null {
+  try { return new AbortController() } catch { return null }
+}
+
+function QrLoginView({ session: initial }: { session: QrSession }) {
   const dismiss = Navigation.useDismiss()
-  const [status, setStatus] = useState("请用 米家 App「我的 → 扫一扫」或小米账号扫码")
+  const [session, setSession] = useState<QrSession>(initial)
+  const [status, setStatus] = useState(QR_HINT)
   const [expired, setExpired] = useState(false)
-  const stopped = useRef(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [completing, setCompleting] = useState(false)
+  // generation token：每次刷新 / 关闭页面 +1，旧轮询看到 gen 变化即丢弃结果
+  const gen = useRef(0)
+  const abort = useRef<AbortController | null>(null)
+
+  function stopPolling() {
+    gen.current += 1
+    const c = abort.current
+    abort.current = null
+    if (c) { try { c.abort() } catch {} }
+  }
+
+  function startPolling(s: QrSession) {
+    stopPolling()
+    const my = gen.current
+    const ctrl = newAbort()
+    abort.current = ctrl
+    const isCurrent = () => gen.current === my
+    setExpired(false)
+    setStatus(QR_HINT)
+    ;(async () => {
+      const out = await runQrPollLoop(s, {
+        isCurrent,
+        signal: ctrl ? ctrl.signal : undefined,
+        onStatus: (t) => { if (isCurrent()) setStatus(t) },
+      })
+      if (!isCurrent()) return
+      if (out.kind === "expired") {
+        setExpired(true)
+        setStatus(QR_EXPIRED)
+        return
+      }
+      if (out.kind !== "success") return
+      setCompleting(true)
+      setStatus("已确认，正在登录…")
+      let ok = false
+      try { ok = await completeQrLogin(out.result) } catch {}
+      if (!isCurrent()) return
+      if (ok) {
+        stopPolling()
+        dismiss({ ok: true })
+        return
+      }
+      setCompleting(false)
+      setExpired(true)
+      setStatus("登录确认失败，请点「刷新二维码」重试")
+    })()
+  }
+
+  async function refreshQr() {
+    if (refreshing || completing) return
+    stopPolling()
+    const my = gen.current
+    setRefreshing(true)
+    setExpired(false)
+    setStatus("正在获取新二维码…")
+    try {
+      const s = await createQrSession()
+      // 等待期间页面已关闭或又点了一次刷新：丢弃这次结果
+      if (gen.current !== my) return
+      setSession(s)
+      startPolling(s)
+    } catch (e: any) {
+      if (gen.current !== my) return
+      setExpired(true)
+      setStatus(`获取二维码失败：${e?.message || e}，请重试`)
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   useEffect(() => {
-    stopped.current = false
-    const deadline = Date.now() + 5 * 60 * 1000
-    ;(async () => {
-      while (!stopped.current && Date.now() < deadline) {
-        try {
-          const r = await pollQrLogin(session.lp, session.timeout)
-          if (stopped.current) return
-          if (r.success) {
-            setStatus("已确认，正在登录…")
-            const ok = await completeQrLogin(r)
-            if (!stopped.current) dismiss({ ok })
-            return
-          }
-          if (r.expired) {
-            setExpired(true)
-            setStatus("二维码已过期，请关闭后重新发起")
-            return
-          }
-          setStatus("等待扫码确认…")
-        } catch {
-          if (stopped.current) return
-          setStatus("网络波动，重试中…")
-          await new Promise<void>((r) => setTimeout(() => r(), 2000))
-        }
-      }
-      if (!stopped.current) {
-        setExpired(true)
-        setStatus("二维码已过期，请关闭后重新发起")
-      }
-    })()
-    return () => { stopped.current = true }
+    startPolling(initial)
+    return () => stopPolling()
   }, [])
 
   return (
     <NavigationStack>
       <VStack spacing={16} alignment="center" padding={24} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
         <Text font={17} fontWeight="bold" foregroundStyle={C_TITLE}>扫码登录小米账号</Text>
-        <QRImage data={session.loginUrl} size={220} />
+        <QRImage key={session.lp} data={session.loginUrl} size={220} />
         <Text font={13} foregroundStyle={expired ? C_SUB : C_GREEN} multilineTextAlignment="center">{status}</Text>
+        <Button
+          title={refreshing ? "正在刷新…" : "刷新二维码"}
+          buttonStyle={expired ? "borderedProminent" : "bordered"}
+          disabled={refreshing || completing}
+          action={refreshQr}
+        />
         <Text font={11.5} foregroundStyle={C_SUB} multilineTextAlignment="center">
-          扫码后在手机上确认登录。{"\n"}凭据只存本机 Keychain，不保存密码。
+          二维码失效或扫不出来时点「刷新二维码」。扫码后在手机上确认登录。{"\n"}凭据只存本机 Keychain，不保存密码。
         </Text>
-        <Button title="取消" role="cancel" buttonStyle="bordered" action={() => dismiss({ ok: false })} />
+        <Button title="取消" role="cancel" buttonStyle="bordered" action={() => { stopPolling(); dismiss({ ok: false }) }} />
       </VStack>
     </NavigationStack>
   )

@@ -14,7 +14,7 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/mijia.scripting
 
 - **登录**（设置页 `index.tsx`）
   - 账号密码登录：`serviceLogin` → `serviceLoginAuth2`（密码 MD5 大写）→ `location` 换 `serviceToken`，`sid=xiaomiio`。
-  - 遇到 `notificationUrl`（验证码 / 两步验证）时提示改用**扫码登录**：`account.xiaomi.com/longPolling/loginUrl` 二维码流程，脚本内用 `QRImage` 显示二维码并长轮询等待确认。
+  - 遇到 `notificationUrl`（验证码 / 两步验证）时提示改用**扫码登录**：`account.xiaomi.com/longPolling/loginUrl` 二维码流程，脚本内用 `QRImage` 显示二维码并长轮询等待确认；二维码失效时点「刷新二维码」重新生成，旧轮询会被取消并忽略。
   - 凭据（`serviceToken` / `ssecurity` / `userId`）只存 **Keychain**，**不保存密码**。
 - **小米云请求**：`https://api.io.mi.com/app`，RC4 加密签名（`signed_nonce = sha256(b64decode(ssecurity)+nonce)`，`_nonce` / `rc4_hash__` / `signature`），算法与 micloud / homebridge-miot 一致。RC4 / SHA1 / SHA256 / MD5 / Base64 全部纯 TS 实现（`crypto.ts`），不依赖运行时 crypto。
   - 接口：`/home/device_list`、`/miotspec/prop/get`、`/miotspec/prop/set`。
@@ -55,7 +55,7 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/mijia.scripting
 python3 pack.py mijia
 ```
 
-产出 `dist/mijia-1.0.0.scripting` 与 `dist/mijia.scripting`。
+产出 `dist/mijia-1.0.1.scripting` 与 `dist/mijia.scripting`。
 
 ## 已知限制
 

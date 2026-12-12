@@ -8,7 +8,7 @@
 // 凭据只存 Keychain，不保存密码。
 // ============================================================
 
-import { fetch } from "scripting"
+import { fetch, type AbortSignal } from "scripting"
 import {
   b64Decode, b64Encode, bytesToHex, md5, randomBytes, randomString,
   rc4Crypt, sha1, sha256, utf8Decode, utf8Encode,
@@ -384,14 +384,16 @@ export interface QrPollResult {
 }
 
 /** 长轮询等待扫码确认 */
-export async function pollQrLogin(lpUrl: string, timeoutSec: number): Promise<QrPollResult> {
+export async function pollQrLogin(lpUrl: string, timeoutSec: number, signal?: AbortSignal): Promise<QrPollResult> {
   const sep = lpUrl.includes("?") ? "&" : "?"
   const url = `${lpUrl}${sep}_=${Date.now()}`
-  const res = await fetchT(url, {
+  const opts: any = {
     method: "GET",
     headers: { "User-Agent": userAgent(randomString(13, "ABCDEF")) },
     handleRedirect: async () => null,
-  }, (timeoutSec + 15) * 1000)
+  }
+  if (signal) opts.signal = signal
+  const res = await fetchT(url, opts, (timeoutSec + 15) * 1000)
   const text = await res.text()
   let data: any
   try {
@@ -412,6 +414,43 @@ export async function pollQrLogin(lpUrl: string, timeoutSec: number): Promise<Qr
   const desc = String(data.desc || data.description || data.message || "")
   const expired = /过期|失效|expire/i.test(desc) || data.code === 81003
   return { success: false, expired, desc }
+}
+
+export type QrLoopOutcome =
+  | { kind: "success"; result: QrPollResult }
+  | { kind: "expired" }
+  | { kind: "stale" }
+
+export interface QrLoopOptions {
+  /** 本轮轮询是否仍有效（刷新二维码 / 关闭页面后返回 false，旧轮询的结果一律丢弃） */
+  isCurrent: () => boolean
+  onStatus?: (status: string) => void
+  signal?: AbortSignal
+  deadlineMs?: number
+  poll?: (lp: string, timeoutSec: number, signal?: AbortSignal) => Promise<QrPollResult>
+  sleep?: (ms: number) => Promise<void>
+}
+
+/** 对一个扫码会话循环长轮询，直到确认 / 过期 / 被新一轮取代 */
+export async function runQrPollLoop(session: QrSession, o: QrLoopOptions): Promise<QrLoopOutcome> {
+  const poll = o.poll || pollQrLogin
+  const sleep = o.sleep || ((ms: number) => new Promise<void>((r) => setTimeout(() => r(), ms)))
+  const deadline = Date.now() + (o.deadlineMs ?? 5 * 60 * 1000)
+  while (Date.now() < deadline) {
+    if (!o.isCurrent()) return { kind: "stale" }
+    try {
+      const r = await poll(session.lp, session.timeout, o.signal)
+      if (!o.isCurrent()) return { kind: "stale" }
+      if (r.success) return { kind: "success", result: r }
+      if (r.expired) return { kind: "expired" }
+      if (o.onStatus) o.onStatus("等待扫码确认…")
+    } catch {
+      if (!o.isCurrent()) return { kind: "stale" }
+      if (o.onStatus) o.onStatus("网络波动，重试中…")
+      await sleep(2000)
+    }
+  }
+  return o.isCurrent() ? { kind: "expired" } : { kind: "stale" }
 }
 
 /** 扫码确认后：用 location 换 serviceToken 并保存凭据 */
