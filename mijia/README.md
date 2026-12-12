@@ -13,9 +13,14 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/mijia.scripting
 ## 功能
 
 - **登录**（设置页 `index.tsx`）
-  - 账号密码登录：`serviceLogin` → `serviceLoginAuth2`（密码 MD5 大写）→ `location` 换 `serviceToken`，`sid=xiaomiio`。
-  - 遇到 `notificationUrl`（验证码 / 两步验证）时提示改用**扫码登录**：`account.xiaomi.com/longPolling/loginUrl` 二维码流程，脚本内用 `QRImage` 显示二维码并长轮询等待确认；二维码失效时点「刷新二维码」重新生成，旧轮询会被取消并忽略。
-  - 凭据（`serviceToken` / `ssecurity` / `userId`）只存 **Keychain**，**不保存密码**。
+  - **网页登录（推荐，`web_login.ts`）**：用 `WebViewController` 打开小米官方登录页 `account.xiaomi.com/pass/serviceLogin?sid=xiaomiio&_json=false`，手机号、短信验证码、滑块都在网页里由你自己完成。脚本同时用两种方式检测登录完成，任一命中即可：
+    - `shouldAllowRequest` 截获跳转到 `sts.api.io.mi.com/sts` 的回调；回调里带 `ssecurity` 时直接跟随它换 `serviceToken`；
+    - 每 1.5 秒用 `getCookies` 读 `account.xiaomi.com` 的 `passToken` / `userId`。
+    拿到 `passToken` 后，带 cookie `passToken` + `userId` + `deviceId` 请求 `serviceLogin?sid=xiaomiio&_json=true`（同 micloud `_login_step1`），取 `ssecurity` / `nonce` / `location`，再跟随 `location` 换 `serviceToken`（拿不到时补 `clientSign`），随后自动关闭网页。
+  - 账号密码登录：`serviceLogin` → `serviceLoginAuth2`（密码 MD5 大写）→ `location` 换 `serviceToken`。遇到验证码 / 两步验证（`notificationUrl` / `captchaUrl`）时提示改用网页登录。
+  - **自动续期**：`passToken` / `userId` / `deviceId` 存 Keychain（`mj_pass_token` / `mj_user_id` / `mj_device_id`）。请求遇到 HTTP 401/403 或 `code` 2/3 时，先用 `passToken` 静默换新 `serviceToken` 并重试一次，失败才显示「打开脚本重新登录」。设置页、小组件、磁贴 AppIntent 都走这条路径；同一进程内并发续期合并为一次，跨进程用 Storage 锁（`mj_renew_lock`）避免重复续期。`passToken` 被服务端判定失效后会被删除，不再反复请求。
+  - 退出登录会清除 Keychain 里的全部凭据（含 `passToken`），并删除 WebView 里 `xiaomi.com` / `mi.com` 域名的 cookie。
+  - 凭据只存 **Keychain**，**不保存密码**；日志只输出「有 / 无」，不输出任何 token 或 cookie 值。
 - **小米云请求**：`https://api.io.mi.com/app`，RC4 加密签名（`signed_nonce = sha256(b64decode(ssecurity)+nonce)`，`_nonce` / `rc4_hash__` / `signature`），算法与 micloud / homebridge-miot 一致。RC4 / SHA1 / SHA256 / MD5 / Base64 全部纯 TS 实现（`crypto.ts`），不依赖运行时 crypto。
   - 接口：`/home/device_list`、`/miotspec/prop/get`、`/miotspec/prop/set`。
   - 设备 siid/piid 按 model 从 `miot-spec.org` 拉取并缓存（`instances?status=released` → `instance?type=<urn>`）。
@@ -30,7 +35,7 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/mijia.scripting
 
 ## 使用
 
-1. 导入后打开脚本「米家」→ 登录小米账号（推荐扫码）。
+1. 导入后打开脚本「米家」→「网页登录（推荐）」，在小米官方页面里完成手机号 + 短信验证码登录，页面会自动关闭。
 2. 「拉取设备列表」→ 勾选设备（第一个温湿度传感器显示在顶部一行）。
 3. 桌面添加 Scripting 小组件 → Script 选「米家」。中号 / 小号均可，无需 Parameter。
 4. 点按磁贴开关灯 / 插座；右上角按钮手动刷新。
@@ -40,10 +45,11 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/mijia.scripting
 | 文件 | 说明 |
 | --- | --- |
 | `index.tsx` | 设置页：登录、设备选择、预览 |
+| `web_login.ts` | 网页登录：WebView 抓 passToken / 截获 sts 回调、退出时清 cookie |
 | `widget.tsx` | 小组件入口（缓存优先 + 7s 限时刷新） |
 | `cards.tsx` | 中号 / 小号卡片 UI |
 | `app_intents.tsx` | ToggleMijiaDevice / RefreshMijiaWidget |
-| `mi_cloud.ts` | 登录 + RC4 加密请求 |
+| `mi_cloud.ts` | 登录、passToken 静默续期、RC4 加密请求 |
 | `crypto.ts` | 纯 TS MD5 / SHA1 / SHA256 / Base64 / RC4 |
 | `miot_spec.ts` | spec 拉取缓存 + 设备能力自动识别 |
 | `mijia.ts` | 选择 / 状态缓存 / 刷新 / 开关 |
@@ -55,12 +61,12 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/mijia.scripting
 python3 pack.py mijia
 ```
 
-产出 `dist/mijia-1.0.1.scripting` 与 `dist/mijia.scripting`。
+产出 `dist/mijia-1.0.2.scripting` 与 `dist/mijia.scripting`。
 
 ## 已知限制
 
-- 密码登录碰到风控（验证码 / 两步验证）时只能改用扫码登录，脚本内不做短信 / 邮箱验证。
-- 扫码登录需要用**米家 App**（我的 → 扫一扫）或小米账号 App 扫码确认。
+- 密码登录碰到风控（验证码 / 两步验证）时需改用网页登录，脚本内不做短信 / 邮箱验证。1.0.2 起移除了扫码登录（实测手机端提示「二维码已过期」）。
+- `passToken` 也会过期（改密码、在小米账号里移除设备、长期不用等），此时小组件显示「打开脚本重新登录」，重新网页登录即可。
 - 蓝牙设备的事件兜底读取的是最近一条上报，可能滞后几分钟；十六进制原始值的精度（0.1 / 0.01）按量程启发式判断，个别固件可能偏差。
 - 插座功率依赖设备 spec 暴露 `electric-power`，不支持时只显示开关状态。
 - 仅支持 miotspec 设备；老的 miio 协议设备（无 spec）不会出现在可开关磁贴里。

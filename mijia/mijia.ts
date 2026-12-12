@@ -6,7 +6,7 @@
 // ============================================================
 
 import {
-  MiCloudError, getAuth, getDeviceList, getProps, getUserDeviceData, setProps,
+  MiCloudError, hasAuth, getDeviceList, getProps, getUserDeviceData, setProps,
   MiDevice, PropParam,
 } from "./mi_cloud"
 import { DeviceMapping, getCachedMapping, resolveMapping } from "./miot_spec"
@@ -118,7 +118,7 @@ export function getState(): MijiaData {
     }
   } catch {}
   if (!best) return EMPTY_DATA
-  if (!getAuth()) return { ...best, status: "unauthenticated", message: "打开脚本重新登录" }
+  if (!hasAuth()) return { ...best, status: "unauthenticated", message: "打开脚本重新登录" }
   return best
 }
 
@@ -219,7 +219,7 @@ async function bleRead(did: string, which: "temp" | "hum" | "bat"): Promise<numb
 // ── 刷新 ──
 
 export async function refreshMijiaData(): Promise<MijiaData> {
-  if (!getAuth()) {
+  if (!hasAuth()) {
     const d: MijiaData = { ...getState(), status: "unauthenticated", message: "打开脚本重新登录" }
     saveState(d)
     return d
