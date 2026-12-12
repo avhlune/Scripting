@@ -60,14 +60,15 @@ export interface IpCardData {
   isNative: string
   isHomeBroadband: string
   riskValue: number
-  // 国内直连（中号卡片展示）
+  // 国内直连 IP（仅后台用于分流/直连判定，不再在卡片上展示）
   directIp: string
-  directPlace: string
-  directIsp: string
-  // 代理入口（代理软件返回入口地址且与落地不同时展示）
+  // 代理入口（中号卡片左栏展示）
   entranceIp: string
+  entranceCountry: string
+  entranceCountryCode: string
   entrancePlace: string
   entranceIsp: string
+  entranceAsn: string
   // 提示信息（如 IPPure 出口不同 / Key 无效）
   ippureMismatchIp: string
   note: string
@@ -94,11 +95,12 @@ export const DEFAULT_IP_DATA: IpCardData = {
   isHomeBroadband: "--",
   riskValue: -1,
   directIp: "",
-  directPlace: "",
-  directIsp: "",
   entranceIp: "",
+  entranceCountry: "",
+  entranceCountryCode: "",
   entrancePlace: "",
   entranceIsp: "",
+  entranceAsn: "",
   ippureMismatchIp: "",
   note: "",
   updatedAt: "",

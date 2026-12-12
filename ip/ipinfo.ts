@@ -2,6 +2,7 @@
 // IP 探测与纯净度解析层（与 NetworkInfo.sgmodule 逻辑完全对齐）
 //   1. 真实落地：ip-api.com（含 hosting/proxy/mobile/as 中文地区）
 //   2. 国内直连：myip4.ipip.net/json（纯 IPv4；失败降级腾讯/花生壳取完整 IPv4 + speedtest.cn 补归属地）
+//      —— 仅用于后台分流/直连判定（detectVpnState），不再在卡片上展示
 //   3. 纯净度主源：my.ippure.com/v1/info + RIPEstat ASN 持有者（30 天缓存）
 //   4. 纯净度互补：当 IPPure 出口与真实落地不同（或超时）且配置了 ipapi.is Key，
 //      用 Authorization: Bearer <key> 查询 api.ipapi.is/?q=<落地IP>（同 IP 缓存 10 分钟）

@@ -34,7 +34,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.0.10"
+const APP_VERSION = "1.0.13"
 const IPAPI_SITE_URL = "https://ipapi.is/"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
@@ -109,9 +109,9 @@ function StatusRow({
 
 // ─────────────────────── 代理软件对接 ───────────────────────
 const CLIENT_HELP: Record<ProxyClient, string> = {
-  none: "不对接时，顶栏显示代理状态（如「分流代理」），其余信息照常显示。",
-  surge: "Surge → 更多 → 通用 → HTTP API，设为 key@127.0.0.1:6171。下面地址填 http://127.0.0.1:6171，密钥填 key。可显示节点名 + 入口 IP。",
-  clash: "Stash：设置 → 控制器（外部控制）开启，默认 http://127.0.0.1:9090；软路由 Mihomo 填局域网地址与 secret。可显示节点名，入口为节点服务器地址（软件返回时）。",
+  none: "不对接时，顶栏显示代理状态（如「分流代理」），中号左栏「代理入口」显示未配置提示，其余信息照常显示。",
+  surge: "Surge → 更多 → 通用 → HTTP API，设为 key@127.0.0.1:6171。下面地址填 http://127.0.0.1:6171，密钥填 key。可显示节点名 + 入口 IP（中号左栏：入口 IP、归属地、运营商）。",
+  clash: "Stash：设置 → 控制器（外部控制）开启，默认 http://127.0.0.1:9090；软路由 Mihomo 填局域网地址与 secret。可显示节点名，入口为节点服务器地址（软件返回时），域名会自动解析并查归属地。",
 }
 
 function ProxyConfigView() {
@@ -188,7 +188,7 @@ function IpConfigView() {
   const init = getIpSettings()
   const [apiKey, setApiKey] = useState(init.ipapiKey)
   const [markIP, setMarkIP] = useState(init.markIP)
-  const [hidePlace, setHidePlace] = useState(Boolean(init.hideDirectPlace))
+  const [hidePlace, setHidePlace] = useState(Boolean(init.hideEntrancePlace))
 
   return (
     <NavigationStack>
@@ -201,7 +201,7 @@ function IpConfigView() {
               title="保存"
               action={async () => {
                 const key = apiKey.trim()
-                saveIpSettings({ ipapiKey: key, markIP, hideDirectPlace: hidePlace })
+                saveIpSettings({ ipapiKey: key, markIP, hideEntrancePlace: hidePlace })
                 dismiss()
                 const probe = key ? await probeIpapiKey(key) : ""
                 await refreshIpData().catch(() => null)
@@ -225,10 +225,10 @@ function IpConfigView() {
         </Section>
         <Section
           header={<Text>显示与隐私</Text>}
-          footer={<Text>打码会把 IP 中间两段换成星号（如 1.*.*.1）；隐藏省市后，直连行只留运营商。</Text>}
+          footer={<Text>打码会把 IP 中间两段换成星号（如 1.*.*.1）；隐藏省市后，入口归属地只留国家。</Text>}
         >
           <Toggle title="IP 打码（1.*.*.1）" value={markIP} onChanged={setMarkIP} />
-          <Toggle title="隐藏国内直连省市" value={hidePlace} onChanged={setHidePlace} />
+          <Toggle title="隐藏代理入口省市" value={hidePlace} onChanged={setHidePlace} />
         </Section>
       </List>
     </NavigationStack>
@@ -305,16 +305,17 @@ function GuideView() {
         </Section>
         <Section header={<Text>卡片内容</Text>}>
           <Q q="小号" a="节点名、落地 IP、中文归属地、运营商、家宽/机房与原生/广播、纯净度、更新时间。" />
-          <Q q="中号" a="左栏国内直连与入口，右栏代理落地（直连时显示当前出口）；配置机场订阅后底栏显示剩余流量与重置天数。" />
+          <Q q="中号" a="左栏代理入口（入口 IP、国旗归属地、运营商），右栏代理落地（直连时显示当前出口）；配置机场订阅后底栏显示剩余流量与重置天数。" />
         </Section>
         <Section header={<Text>哪些要配置</Text>}>
-          <Q q="不配也能用" a="落地 IP、归属地、运营商、纯净度、国内直连都自动获取。" />
-          <Q q="代理软件对接（可选）" a="用来显示节点名和入口。支持 Surge、Stash / Clash(Mihomo)；Loon、Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
+          <Q q="不配也能用" a="落地 IP、归属地、运营商、纯净度都自动获取；左栏「代理入口」需对接代理软件后才能显示。" />
+          <Q q="代理软件对接（可选）" a="用来显示节点名和代理入口（入口 IP、归属地、运营商）。支持 Surge、Stash / Clash(Mihomo)；Loon、Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
           <Q q="机场订阅（可选）" a="填订阅链接，中号底栏显示流量。" />
           <Q q="ipapi.is Key（可选）" a="纯净度提示「出口不同」时再填，免费申请。" />
         </Section>
         <Section header={<Text>常见问题</Text>} footer={<Text>{`IP v${APP_VERSION} · 密钥与订阅链接只存本机 Keychain`}</Text>}>
-          <Q q="入口显示的是域名？" a="Stash 返回的是节点服务器地址，可能是域名；Surge 返回实际连接的 IP。" />
+          <Q q="入口显示的是域名？" a="Stash 返回的是节点服务器地址，可能是域名，会自动解析成 IP 并查归属地（解析失败时直接显示域名）；Surge 返回实际连接的入口 IP。入口归属地按入口缓存 30 分钟。" />
+          <Q q="左栏为什么是灰色提示？" a="未对接代理软件显示「未配置代理 API」；判定为直连显示「当前直连」；已走代理但软件没返回入口时显示「未获取到入口」。" />
           <Q q="多久刷新一次？" a="系统约每 30 分钟刷新一次，5 分钟内复用缓存；单次最多等 7 秒，超时显示上次结果。" />
         </Section>
       </List>
@@ -335,7 +336,7 @@ export default function ConfigView() {
   const ipSummary = [
     hasIpapiConfigured() ? "ipapi.is 已启用" : "仅 IPPure",
     ipSet.markIP ? "打码" : "",
-    ipSet.hideDirectPlace ? "隐藏省市" : "",
+    ipSet.hideEntrancePlace ? "隐藏省市" : "",
   ]
     .filter(Boolean)
     .join(" · ")

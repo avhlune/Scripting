@@ -19,25 +19,26 @@ import {
   shortIsp,
   flagEmoji,
 } from "./ipinfo"
-import { hasProxyConfigured, queryProxyMeta } from "./proxy"
+import { hasProxyConfigured, queryProxyMeta, ProxyMeta } from "./proxy"
 
 export const IP_CACHE_KEY = "ipw_ip_cache_v1"
 export const IPAPI_KEY_KEY = "ipw_ipapi_key"
 export const IP_MARK_KEY = "ipw_ip_mark"
-export const IP_HIDE_DIRECT_PLACE_KEY = "ipw_ip_hide_direct_place"
+// 沿用旧键名，老用户的「隐藏省市」设置继续生效（语义改为隐藏入口省市）
+export const IP_HIDE_PLACE_KEY = "ipw_ip_hide_direct_place"
 
 const IP_CACHE_FILE = FileManager.appGroupDocumentsDirectory + "/ipw_ip_cache.json"
 
 export interface IpSettings {
   ipapiKey: string
   markIP: boolean
-  hideDirectPlace?: boolean
+  hideEntrancePlace?: boolean
 }
 
 export function getIpSettings(): IpSettings {
   let ipapiKey = ""
   let markRaw = ""
-  let hideDirectRaw = ""
+  let hidePlaceRaw = ""
   try {
     if (Keychain.contains(IPAPI_KEY_KEY)) ipapiKey = (Keychain.get(IPAPI_KEY_KEY) || "").trim()
   } catch {}
@@ -48,15 +49,15 @@ export function getIpSettings(): IpSettings {
       ""
   } catch {}
   try {
-    hideDirectRaw =
-      Storage.get<string>(IP_HIDE_DIRECT_PLACE_KEY, { shared: true }) ||
-      Storage.get<string>(IP_HIDE_DIRECT_PLACE_KEY) ||
+    hidePlaceRaw =
+      Storage.get<string>(IP_HIDE_PLACE_KEY, { shared: true }) ||
+      Storage.get<string>(IP_HIDE_PLACE_KEY) ||
       ""
   } catch {}
   return {
     ipapiKey,
     markIP: markRaw === "1" || markRaw === "true",
-    hideDirectPlace: hideDirectRaw === "1" || hideDirectRaw === "true",
+    hideEntrancePlace: hidePlaceRaw === "1" || hidePlaceRaw === "true",
   }
 }
 
@@ -70,12 +71,12 @@ export function saveIpSettings(s: IpSettings) {
     }
   } catch {}
   const markVal = s.markIP ? "1" : "0"
-  const hideDirectVal = s.hideDirectPlace ? "1" : "0"
+  const hidePlaceVal = s.hideEntrancePlace ? "1" : "0"
   try {
     Storage.set(IP_MARK_KEY, markVal, { shared: true })
     Storage.set(IP_MARK_KEY, markVal)
-    Storage.set(IP_HIDE_DIRECT_PLACE_KEY, hideDirectVal, { shared: true })
-    Storage.set(IP_HIDE_DIRECT_PLACE_KEY, hideDirectVal)
+    Storage.set(IP_HIDE_PLACE_KEY, hidePlaceVal, { shared: true })
+    Storage.set(IP_HIDE_PLACE_KEY, hidePlaceVal)
   } catch {}
 }
 
@@ -135,13 +136,134 @@ export function saveIpData(d: IpCardData) {
   } catch {}
 }
 
-/** 刷新 IP 检测数据：阶段 1 三路并行，阶段 2 仅按需补查（总耗时 1.5–4s） */
+// ─────────────────── 代理入口归属（按入口地址缓存 30 分钟） ───────────────────
+const ENTRANCE_CACHE_KEY = "ipw_entrance_cache_v1"
+const ENTRANCE_TTL = 30 * 60 * 1000
+
+interface EntranceGeo {
+  key: string // 代理软件返回的原始入口（IP 或域名）
+  ip: string
+  country: string
+  countryCode: string
+  place: string
+  isp: string
+  asn: string
+  ts: number
+}
+
+type EntranceFields = Pick<
+  IpCardData,
+  "entranceIp" | "entranceCountry" | "entranceCountryCode" | "entrancePlace" | "entranceIsp" | "entranceAsn"
+>
+
+const EMPTY_ENTRANCE: EntranceFields = {
+  entranceIp: "",
+  entranceCountry: "",
+  entranceCountryCode: "",
+  entrancePlace: "",
+  entranceIsp: "",
+  entranceAsn: "",
+}
+
+function getEntranceCache(key: string): EntranceGeo | null {
+  try {
+    const c =
+      Storage.get<EntranceGeo>(ENTRANCE_CACHE_KEY, { shared: true }) ||
+      Storage.get<EntranceGeo>(ENTRANCE_CACHE_KEY)
+    if (c && c.key === key && c.ip) return c
+  } catch {}
+  return null
+}
+
+function saveEntranceCache(c: EntranceGeo) {
+  try {
+    Storage.set(ENTRANCE_CACHE_KEY, c, { shared: true })
+    Storage.set(ENTRANCE_CACHE_KEY, c)
+  } catch {}
+}
+
+function geoToFields(g: EntranceGeo): EntranceFields {
+  return {
+    entranceIp: g.ip,
+    entranceCountry: g.country,
+    entranceCountryCode: g.countryCode,
+    entrancePlace: g.place,
+    entranceIsp: g.isp,
+    entranceAsn: g.asn,
+  }
+}
+
+/**
+ * 解析代理入口：ip-api.com/json/<入口>（lang=zh-CN，域名由 ip-api 解析成 IP）。
+ * 命中 30 分钟缓存则零网络；查询失败退回过期缓存 / 上次结果；国内入口用 speedtest.cn 补省市。
+ * budget() 受整体刷新预算约束，保证小组件不超时。
+ */
+async function resolveEntrance(
+  meta: ProxyMeta | null,
+  prev: IpCardData,
+  budget: (ms: number) => number,
+): Promise<EntranceFields> {
+  const key = (meta?.entrance || "").trim()
+  if (!key) return EMPTY_ENTRANCE
+  const cached = getEntranceCache(key)
+  if (cached && Date.now() - cached.ts < ENTRANCE_TTL) return geoToFields(cached)
+
+  const eInfo = await fetchIpApi(key, budget(4000)).catch(() => null)
+  if (!eInfo) {
+    if (cached) return geoToFields(cached)
+    if (prev.entranceIp === key && prev.entrancePlace) {
+      return {
+        entranceIp: prev.entranceIp,
+        entranceCountry: prev.entranceCountry,
+        entranceCountryCode: prev.entranceCountryCode,
+        entrancePlace: prev.entrancePlace,
+        entranceIsp: prev.entranceIsp,
+        entranceAsn: prev.entranceAsn,
+      }
+    }
+    // 归属查不到也显示入口本身（IP 或域名）
+    return { ...EMPTY_ENTRANCE, entranceIp: key }
+  }
+
+  const ip = eInfo.ip || key
+  const country = shortCountry(eInfo.countryCode, eInfo.country)
+  let place = ""
+  let isp = ""
+  if (eInfo.countryCode === "CN") {
+    const cnE = await fetchSpeedtestIp(ip, budget(1500)).catch(() => null)
+    place = cnE?.place || shortCity(eInfo.city, "中国", eInfo.regionName, "CN") || "中国"
+    isp = cnE?.isp || shortIsp(eInfo.isp, eInfo.org)
+  } else {
+    const ct = shortCity(eInfo.city, country, eInfo.regionName, eInfo.countryCode)
+    place = [country, ct].filter(Boolean).join(" ")
+    isp = shortIsp(eInfo.isp, eInfo.org)
+  }
+  const geo: EntranceGeo = {
+    key,
+    ip,
+    country,
+    countryCode: eInfo.countryCode,
+    place,
+    isp,
+    asn: eInfo.asn || "",
+    ts: Date.now(),
+  }
+  saveEntranceCache(geo)
+  return geoToFields(geo)
+}
+
+/** 刷新 IP 检测数据：全并行探测 + 13s 总预算，确保小组件不超时 */
 export async function refreshIpData(): Promise<IpCardData> {
   const prev = getIpData()
   const settings = getIpSettings()
+  // 整体刷新预算：各阶段超时按剩余预算收缩，总耗时控制在约 13.5s 内（小组件 30s 时限）
+  const startedAt = Date.now()
+  const budget = (ms: number) =>
+    Math.max(400, Math.min(ms, 13000 - (Date.now() - startedAt)))
 
   try {
     // 阶段 1：真实落地(ip-api) + 纯净度(IPPure) + 国内直连(myip4) 三路并行
+    // 直连探测仅用于后台分流/直连判定（detectVpnState），不再在卡片上展示
     const [landing, ippure, direct] = await Promise.all([
       fetchIpApi("", 3800),
       fetchIppure(3800),
@@ -168,7 +290,8 @@ export async function refreshIpData(): Promise<IpCardData> {
     const landingIp = hasLanding ? landing!.ip : ippure.ip
     const sameIP = hasLanding && hasIppure && landing!.ip === ippure.ip
 
-    // 阶段 2：按需并行（代理软件节点名、ipapi.is 互补、RIPEstat ASN 持有者）
+    // 阶段 2：按需并行（代理软件节点名 → 入口归属、ipapi.is 互补、RIPEstat ASN 持有者）
+    // 入口归属挂在 proxyMeta 之后与 ipapi.is / ASN 查询并行；30 分钟缓存命中时零网络
     const needIpapi = hasLanding && !sameIP && !!settings.ipapiKey
     const needHolder =
       (sameIP || !hasLanding) &&
@@ -176,33 +299,15 @@ export async function refreshIpData(): Promise<IpCardData> {
       ippure.asnNum > 0 &&
       (!ippure.org || /^(private customer|n\/?a|unknown|none)$/i.test(ippure.org))
 
-    const [proxyMeta, ipapiRes, asHolder] = await Promise.all([
-      hasProxyConfigured() ? queryProxyMeta().catch(() => null) : Promise.resolve(null),
+    const proxyPromise: Promise<ProxyMeta | null> = hasProxyConfigured()
+      ? queryProxyMeta().catch(() => null)
+      : Promise.resolve(null)
+    const [proxyMeta, entrance, ipapiRes, asHolder] = await Promise.all([
+      proxyPromise,
+      proxyPromise.then((m) => resolveEntrance(m, prev, budget).catch(() => EMPTY_ENTRANCE)),
       needIpapi ? fetchIpapiIs(landingIp, settings.ipapiKey).catch(() => null) : Promise.resolve(null),
       needHolder ? fetchAsHolder(ippure.asnNum).catch(() => "") : Promise.resolve(""),
     ])
-
-    // 阶段 3（代理软件返回了入口地址时，短超时查入口归属；域名由 ip-api 解析）
-    let entranceIp = ""
-    let entrancePlace = ""
-    let entranceIsp = ""
-    if (proxyMeta && proxyMeta.entrance && proxyMeta.entrance !== landingIp) {
-      entranceIp = proxyMeta.entrance
-      const eInfo = await fetchIpApi(entranceIp, 2000)
-      if (eInfo) {
-        if (eInfo.ip && eInfo.ip !== landingIp) entranceIp = eInfo.ip
-        if (eInfo.countryCode === "CN") {
-          const cnE = await fetchSpeedtestIp(entranceIp, 1800)
-          entrancePlace = cnE?.place || shortCity(eInfo.city, "中国", eInfo.regionName, "CN") || "中国"
-          entranceIsp = cnE?.isp || shortIsp(eInfo.isp, eInfo.org)
-        } else {
-          const c = shortCountry(eInfo.countryCode, eInfo.country)
-          const ct = shortCity(eInfo.city, c, eInfo.regionName, eInfo.countryCode)
-          entrancePlace = [c, ct].filter(Boolean).join(" ")
-          entranceIsp = shortIsp(eInfo.isp, eInfo.org)
-        }
-      }
-    }
 
     // 组装基础地理位置与运营商
     const countryCode = hasLanding ? landing!.countryCode : ippure.countryCode
@@ -301,11 +406,7 @@ export async function refreshIpData(): Promise<IpCardData> {
       isHomeBroadband: originTag,
       riskValue,
       directIp,
-      directPlace: direct?.place || (directIp && directIp === prev.directIp ? prev.directPlace : ""),
-      directIsp: direct?.isp || (directIp && directIp === prev.directIp ? prev.directIsp : ""),
-      entranceIp,
-      entrancePlace,
-      entranceIsp,
+      ...entrance,
       ippureMismatchIp,
       note,
       updatedAt: new Date().toISOString(),

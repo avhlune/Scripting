@@ -19,6 +19,7 @@ import {
   SubCardData,
 } from "./types"
 import { flagEmoji, getIpSettings } from "./ipcard"
+import { hasProxyConfigured } from "./proxy"
 import { maskIP } from "./ipinfo"
 import { fmtGB } from "./sub"
 
@@ -192,7 +193,7 @@ export function IpCard({
 }) {
   const widgetFamily = family || (Widget as any).family || "systemSmall"
   const wide = widgetFamily === "systemMedium" || widgetFamily === "systemLarge"
-  const { markIP, hideDirectPlace } = getIpSettings()
+  const { markIP, hideEntrancePlace } = getIpSettings()
   const fmtIp = (ip: string) => (markIP ? maskIP(ip) : ip)
 
   const vpnColor = data.vpnOn ? THEME.green : THEME.dim
@@ -275,10 +276,19 @@ export function IpCard({
 
   // ── 中号 / 大号卡片：左右对称双栏 + 居中更新时间分隔带 + 底栏集成机场流量条 ──
   if (wide) {
-    const directFlag = data.directPlace || data.directIp ? "🇨🇳" : "📍"
-    const directPlaceText = hideDirectPlace
-      ? data.directIsp || (data.directIp ? "中国" : "--")
-      : [data.directPlace, data.directIsp].filter(Boolean).join(" · ") || "--"
+    // 左栏：代理入口（未对接 / 直连 / 拿不到入口时显示灰色占位）
+    const proxyReady = hasProxyConfigured()
+    const entranceRaw = data.entranceIp || ""
+    const entranceIsDomain = /[a-z]/i.test(entranceRaw)
+    const entranceFlag = flagEmoji(data.entranceCountryCode) || "📍"
+    const entrancePlaceText = hideEntrancePlace
+      ? data.entranceCountry || data.entranceIsp || "--"
+      : data.entrancePlace || "归属地未知"
+    const entranceHint = !proxyReady
+      ? "未配置代理 API"
+      : !data.vpnOn
+        ? "当前直连 · 未经过代理"
+        : "未获取到入口"
 
     const hasSubBar = Boolean(sub)
     const subPct = sub ? Math.round(sub.pct * 10) / 10 : 0
@@ -337,7 +347,7 @@ export function IpCard({
 
         {/* 主体双栏（左右严格 4 行等字号等高度对称） */}
         <HStack spacing={12} alignment="center" frame={{ maxWidth: "infinity" }}>
-          {/* 左栏：国内直连 + IP + 地区/运营商 + 入口/链路 */}
+          {/* 左栏：代理入口（标题 + 入口 IP + 国旗归属地 + 运营商 ASN），与右栏 4 行对称 */}
           <VStack
             alignment="leading"
             spacing={3}
@@ -345,41 +355,40 @@ export function IpCard({
           >
             <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity", height: 15 }}>
               <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
-                国内直连
+                代理入口
               </Text>
               <Spacer minLength={0} />
             </HStack>
             <Text
-              font={markIP ? 18 : 14.5}
+              font={markIP ? 18 : entranceIsDomain ? 12 : 14.5}
               fontWeight="bold"
               monospacedDigit
-              foregroundStyle={THEME.text}
+              foregroundStyle={entranceRaw ? THEME.text : THEME.dim}
               lineLimit={1}
-              minScaleFactor={0.55}
+              minScaleFactor={0.5}
             >
-              {data.directIp ? fmtIp(data.directIp) : "--"}
+              {entranceRaw ? fmtIp(entranceRaw) : "--"}
             </Text>
             <HStack spacing={4} alignment="center">
-              <Text font={10.5}>{directFlag}</Text>
+              {entranceRaw ? <Text font={10.5}>{entranceFlag}</Text> : null}
               <Text
                 font={10.5}
                 fontWeight="semibold"
-                foregroundStyle={THEME.text}
+                foregroundStyle={entranceRaw && data.entrancePlace ? THEME.text : THEME.dim}
                 lineLimit={1}
                 minScaleFactor={0.62}
               >
-                {directPlaceText}
+                {entranceRaw ? entrancePlaceText : entranceHint}
               </Text>
             </HStack>
-            {data.entranceIp ? (
+            {entranceRaw ? (
               <Text
                 font={9.5}
                 foregroundStyle={THEME.muted}
-                monospacedDigit
                 lineLimit={1}
                 minScaleFactor={0.58}
               >
-                {`入口 ${fmtIp(data.entranceIp)}${data.entrancePlace ? ` · ${data.entrancePlace}` : ""}`}
+                {formatOrgAsn(data.entranceIsp, data.entranceAsn)}
               </Text>
             ) : data.ippureMismatchIp ? (
               <Text

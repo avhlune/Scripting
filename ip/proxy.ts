@@ -113,20 +113,33 @@ async function getJson(url: string, headers: Record<string, string>, timeoutMs: 
 const isBuiltin = (n: string) => /^(DIRECT|REJECT|REJECT-DROP|REJECT-TINYGIF|PASS|COMPATIBLE|GLOBAL)$/i.test(n)
 const builtinZh = (n: string) => (/^DIRECT$/i.test(n) ? "直连" : /^REJECT/i.test(n) ? "拒绝" : n)
 
+// 本脚本会访问的 IP 检测域名：在代理软件的最近请求/连接里据此定位入口
+const IP_PROBE_RE = /ip-api\.com|ippure\.com|ipinfo\.io/i
+
+/** 去掉入口地址末尾的端口（IPv4:port / 域名:port / [IPv6]:port），裸 IPv6 不受影响 */
+function stripPort(addr: string): string {
+  const s = addr.trim()
+  const bracket = s.match(/^\[([^\]]+)\]:\d+$/)
+  if (bracket) return bracket[1]
+  if (/^[^:]+:\d+$/.test(s)) return s.replace(/:\d+$/, "")
+  return s
+}
+
 // ─────────────────────────── Surge ───────────────────────────
 async function surgeMeta(s: ProxySettings): Promise<ProxyMeta | null> {
   const base = normalizeEndpoint(s.endpoint, DEFAULT_ENDPOINT.surge)
   const h = { "X-Key": s.secret.trim() }
   const recent = await getJson(`${base}/v1/requests/recent`, h, 1800)
   const list: any[] = recent && Array.isArray(recent.requests) ? recent.requests.slice(0, 30) : []
+  const hits = list.filter((r) => IP_PROBE_RE.test(String(r?.URL || "")))
+  // 优先取走代理的请求（remoteAddress 带 "(Proxy)"），直连命中的请求没有入口
   const hit =
-    list.find((r) => /ip-api\.com\/json/i.test(String(r?.URL || ""))) ||
-    list.find((r) => /ip-api\.com/i.test(String(r?.URL || "")))
+    hits.find((r) => /\(Proxy\)/i.test(String(r?.remoteAddress || ""))) || hits[0]
   if (!hit) return null
 
   let entrance = ""
   const remote = String(hit.remoteAddress || "").trim()
-  if (/\(Proxy\)/i.test(remote)) entrance = remote.replace(/\s*\(Proxy\)\s*/i, "").trim()
+  if (/\(Proxy\)/i.test(remote)) entrance = stripPort(remote.replace(/\s*\(Proxy\)\s*/i, ""))
 
   const notes: string[] = Array.isArray(hit.notes) ? hit.notes.map((n: any) => String(n || "")) : []
   let cur = String(hit.policyName || "").trim()
@@ -171,10 +184,10 @@ async function clashMeta(s: ProxySettings): Promise<ProxyMeta | null> {
   const pmap: Record<string, any> = (proxies && proxies.proxies) || {}
 
   let leaf = ""
-  // 1) 最近命中 ip-api.com 的连接：chains[0] 即最终节点
+  // 1) 最近命中 IP 检测域名的连接：chains[0] 即最终节点
   const list: any[] = conns && Array.isArray(conns.connections) ? conns.connections : []
   const hit = list
-    .filter((c) => /ip-api\.com/i.test(String(c?.metadata?.host || "")))
+    .filter((c) => IP_PROBE_RE.test(String(c?.metadata?.host || "")))
     .sort((a, b) => (Date.parse(b?.start || "") || 0) - (Date.parse(a?.start || "") || 0))[0]
   if (hit && Array.isArray(hit.chains) && hit.chains.length > 0) leaf = String(hit.chains[0] || "")
 
@@ -195,7 +208,7 @@ async function clashMeta(s: ProxySettings): Promise<ProxyMeta | null> {
 
   // 节点 server（Stash / 部分 Mihomo 会返回）
   const node = pmap[leaf] || {}
-  const entrance = String(node.server || node.address || "").replace(/:\d+$/, "").trim()
+  const entrance = stripPort(String(node.server || node.address || ""))
   return { policyName: builtinZh(leaf), entrance }
 }
 
