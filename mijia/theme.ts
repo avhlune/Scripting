@@ -16,8 +16,10 @@ export const THEME = {
   purple: { light: "#8B5CF6", dark: "#8B5CF6" } as any,
   track: { light: "rgba(255,255,255,0.22)", dark: "rgba(255,255,255,0.22)" } as any,
   border: { light: "rgba(255,255,255,0.14)", dark: "rgba(255,255,255,0.14)" } as any,
-  tile: { light: "rgba(255,255,255,0.10)", dark: "rgba(255,255,255,0.10)" } as any,
-  tileOn: { light: "rgba(92,224,168,0.20)", dark: "rgba(92,224,168,0.20)" } as any,
+  // 开关胶囊：开态绿底深字（对比度 > 7:1），关态半透明白底次要字
+  capsuleOn: { light: "rgba(92,224,168,0.92)", dark: "rgba(92,224,168,0.92)" } as any,
+  capsuleOff: { light: "rgba(255,255,255,0.12)", dark: "rgba(255,255,255,0.12)" } as any,
+  onCapsule: { light: "#0B3D2C", dark: "#0B3D2C" } as any,
   bg: {
     light: "rgba(26,40,64,0.72)",
     dark: "rgba(16,24,40,0.78)",

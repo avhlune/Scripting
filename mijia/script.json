@@ -14,14 +14,14 @@
   },
   "name": "米家",
   "icon": "house.fill",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "remoteResource": null,
   "contributors": [],
   "localizedDescriptions": {
-    "en": "Mi Home multi-device widget: temp/humidity sensor row plus tappable switch tiles (small & medium), direct Xiaomi cloud API.",
-    "zh": "米家多设备小组件：温湿度传感器 + 可点按开关磁贴（小号与中号），直连小米云 API"
+    "en": "Mi Home multi-device widget: bold temp/humidity readout plus tappable switch capsules (small & medium), direct Xiaomi cloud API.",
+    "zh": "米家多设备小组件：大号温湿度读数 + 可点按开关胶囊（小号与中号），直连小米云 API"
   },
   "remoteDefinitionId": null,
-  "description": "米家多设备小组件：温湿度传感器 + 可点按开关磁贴（小号与中号），直连小米云 API",
+  "description": "米家多设备小组件：大号温湿度读数 + 可点按开关胶囊（小号与中号），直连小米云 API",
   "permissions": null
 }
