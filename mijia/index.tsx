@@ -19,7 +19,7 @@ import {
 } from "./mijia"
 import { resolveMapping } from "./miot_spec"
 
-const APP_VERSION = "1.0.2"
+const APP_VERSION = "1.0.3"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const C_GREEN = { light: "#10B981", dark: "#5CE0A8" } as any
@@ -44,7 +44,7 @@ export default function ConfigView() {
     try {
       await refreshDeviceList().catch(() => null)
       for (const s of getSelected()) {
-        await resolveMapping(s.did, s.model).catch(() => null)
+        await resolveMapping(s.did, s.model, true, getCachedDevices().find((d) => d.did === s.did)?.specType).catch(() => null)
       }
       await refreshMijiaData().catch(() => null)
       Widget.reloadAll()
@@ -161,8 +161,8 @@ export default function ConfigView() {
       }
       const d = devices.find((x) => x.did === did)
       if (!d) return
-      list.push({ did: d.did, name: d.name, model: d.model })
-      resolveMapping(d.did, d.model).catch(() => null)
+      list.push({ did: d.did, name: d.name, model: d.model, specType: d.specType })
+      resolveMapping(d.did, d.model, true, d.specType).catch(() => null)
     }
     saveSelected(list)
     Widget.reloadAll()

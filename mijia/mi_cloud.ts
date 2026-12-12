@@ -723,6 +723,7 @@ export interface MiDevice {
   model: string
   isOnline: boolean
   icon?: string
+  specType?: string
 }
 
 /** /home/device_list */
@@ -741,6 +742,7 @@ export async function getDeviceList(): Promise<MiDevice[]> {
     model: String(d.model || ""),
     isOnline: !!d.isOnline,
     icon: d.icon ? String(d.icon) : undefined,
+    specType: d.spec_type ? String(d.spec_type) : undefined,
   }))
 }
 

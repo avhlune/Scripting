@@ -103,13 +103,13 @@ async function urnForModel(model: string): Promise<string | null> {
 }
 
 /** 拉取并精简 instance spec，缓存 30 天 */
-async function specForModel(model: string): Promise<SlimSpec | null> {
+async function specForModel(model: string, specType?: string): Promise<SlimSpec | null> {
   const key = ST_SPEC_PREFIX + model
   try {
     const cached = Storage.get<SlimSpec>(key, { shared: true }) || Storage.get<SlimSpec>(key)
     if (cached && Date.now() - Number(cached.at || 0) < SPEC_TTL && Array.isArray(cached.services)) return cached
   } catch {}
-  const urn = await urnForModel(model)
+  const urn = specType || (await urnForModel(model))
   if (!urn) return null
   try {
     const json = await fetchJson(`${SPEC_BASE}/instance?type=${encodeURIComponent(urn)}`, 15000)
@@ -205,12 +205,12 @@ export function saveMapping(m: DeviceMapping) {
 }
 
 /** 解析设备映射：优先缓存，缺失时拉 spec（设置页 / 刷新时调用） */
-export async function resolveMapping(did: string, model: string, force = false): Promise<DeviceMapping | null> {
+export async function resolveMapping(did: string, model: string, force = false, specType?: string): Promise<DeviceMapping | null> {
   if (!force) {
     const cached = getCachedMapping(did)
-    if (cached && cached.model === model) return cached
+    if (cached && cached.model === model && cached.kind !== "unknown") return cached
   }
-  const spec = await specForModel(model)
+  const spec = await specForModel(model, specType)
   if (!spec) {
     // spec 拉不到：蓝牙温湿度计常见，按传感器 + 事件兜底处理；其他设备不猜
     if (/sensor_ht|thermo|hygro|weather|temp|humid/i.test(model)) {
@@ -223,6 +223,6 @@ export async function resolveMapping(did: string, model: string, force = false):
     return null
   }
   const m = mappingFromSpec(did, model, spec)
-  saveMapping(m)
+  if (m.kind !== "unknown") saveMapping(m)
   return m
 }

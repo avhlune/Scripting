@@ -22,6 +22,7 @@ export interface SelectedDevice {
   did: string
   name: string
   model: string
+  specType?: string
 }
 
 export interface TileState {
@@ -239,7 +240,9 @@ export async function refreshMijiaData(): Promise<MijiaData> {
     // 1. 映射（缺失时拉 spec）
     const mappings: Record<string, DeviceMapping | null> = {}
     for (const s of selected) {
-      mappings[s.did] = getCachedMapping(s.did) || (await resolveMapping(s.did, s.model))
+      const c = getCachedMapping(s.did)
+      const st = s.specType || getCachedDevices().find((d) => d.did === s.did)?.specType
+      mappings[s.did] = c && c.kind !== "unknown" ? c : await resolveMapping(s.did, s.model, false, st).catch(() => null)
     }
 
     // 2. 批量 prop/get
