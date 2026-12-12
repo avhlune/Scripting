@@ -2,7 +2,7 @@
 // 米家小组件 · 卡片 UI（中号 + 小号）
 // 上半：传感器名小字 + 大号粗体温度 / 柔和蓝湿度 / 电量徽标
 // 下半：开关胶囊（开态绿底深字，关态半透明白底），3–4 个设备排 2×2
-//       胶囊主体 = Link 跳米家设备页；右端独立电源钮 = AppIntent 开关
+//       胶囊主体 = AppIntent 开关；右端独立「进米家」箭头钮 = Link 跳设备页
 // 小号下半为圆形图标开关（最多 2 个）；设置里可改为整块跳转（widgetURL）
 // 跳转机制：中号每个区域用 Link（widgetURL 每个小组件只能一个）；
 //           小号系统不支持 Link，只能整块 widgetURL；全程 SF Symbols
@@ -86,7 +86,9 @@ function SensorHero({ tile, compact }: { tile: TileState; compact?: boolean }) {
       {hasBat ? <BatteryBadge value={tile.battery as number} /> : null}
     </HStack>
   )
-}// ── 开关胶囊（整个胶囊可点按） ──
+}
+
+// ── 开关胶囊（主体点按开关，右端箭头跳米家） ──
 
 function capsuleStatus(t: TileState): { text: string; color: any } | null {
   if (t.error === "离线" || !t.online) return { text: "离线", color: THEME.orange }
@@ -99,28 +101,26 @@ function capsuleStatus(t: TileState): { text: string; color: any } | null {
   return null
 }
 
-// 胶囊右端电源钮：触控区 44×max(40,高)，视觉圆 = 胶囊高 - 6
-const POWER_HIT_W = 44
+// 胶囊右端「进米家」钮：Link 打开该设备深链。不用 power 图标，避免被当成开关
+// 触控区 44×max(40,高)：紧凑 2×2（高 30、行距 8）上下各超出 5pt，只与同列另一行的跳转钮重叠 2pt，不压到相邻胶囊主体
+const JUMP_HIT_W = 44
 
-function PowerButton({ tile, height }: { tile: TileState; height: number }) {
+function JumpButton({ tile, height, url }: { tile: TileState; height: number; url: string }) {
   const on = tile.on === true
   const offline = tile.error === "离线" || !tile.online
   const d = height - 6
   const hitH = Math.max(40, height)
   return (
-    <Button intent={ToggleDeviceIntent(tile.did)} buttonStyle="plain">
-      <ZStack frame={{ width: POWER_HIT_W, height: hitH }} contentShape="rect">
-        <Circle fill={on ? THEME.green : THEME.powerOff} frame={{ width: d, height: d }} />
-        <Circle
-          stroke={{ shapeStyle: on ? THEME.powerOnRing : THEME.border, strokeStyle: { lineWidth: 1 } }}
-          frame={{ width: d, height: d }}
-        />
-        <Image systemName="power" font={{ name: "system", size: height >= 36 ? 13 : 11 }} fontWeight="semibold" foregroundStyle={on ? THEME.onCapsule : offline ? THEME.dim : THEME.muted} />
+    <Link url={url}>
+      <ZStack frame={{ width: JUMP_HIT_W, height: hitH }} contentShape="rect">
+        <Circle fill={on ? THEME.jumpOn : THEME.jumpOff} frame={{ width: d, height: d }} />
+        <Image systemName="arrow.up.forward" font={{ name: "system", size: height >= 36 ? 13 : 11 }} fontWeight="semibold" foregroundStyle={on ? THEME.onCapsule : offline ? THEME.dim : THEME.muted} />
       </ZStack>
-    </Button>
+    </Link>
   )
 }
 
+// 主体（图标 + 名称 + 功率 + 留白）= intent Button 开关；右端 = Link 跳米家。两者是兄弟节点，不嵌套
 function SwitchCapsule({ tile, height, url }: { tile: TileState; height: number; url: string }) {
   const on = tile.on === true
   const offline = tile.error === "离线" || !tile.online
@@ -131,7 +131,7 @@ function SwitchCapsule({ tile, height, url }: { tile: TileState; height: number;
     <ZStack frame={{ maxWidth: "infinity", height }}>
       <Capsule fill={on ? THEME.capsuleOn : THEME.capsuleOff} frame={{ maxWidth: "infinity", height }} />
       <HStack spacing={0} alignment="center" frame={{ maxWidth: "infinity", height }}>
-        <Link url={url}>
+        <Button intent={ToggleDeviceIntent(tile.did)} buttonStyle="plain">
           <HStack spacing={6} alignment="center" padding={{ leading: 12, trailing: 4 }} frame={{ maxWidth: "infinity", height }} contentShape="rect">
             <Image systemName={tile.icon} font={{ name: "system", size: 13 }} foregroundStyle={iconColor} />
             <Text font={12} fontWeight="medium" foregroundStyle={offline ? THEME.dim : fg} lineLimit={1} minScaleFactor={0.7}>{tile.name}</Text>
@@ -140,8 +140,8 @@ function SwitchCapsule({ tile, height, url }: { tile: TileState; height: number;
               <Text font={10.5} fontWeight="semibold" foregroundStyle={st.color} monospacedDigit lineLimit={1} minScaleFactor={0.7}>{st.text}</Text>
             ) : null}
           </HStack>
-        </Link>
-        <PowerButton tile={tile} height={height} />
+        </Button>
+        <JumpButton tile={tile} height={height} url={url} />
       </HStack>
     </ZStack>
   )
@@ -281,7 +281,7 @@ export function MijiaCard({ data, family }: { data: MijiaData; family?: string }
   // ── 中号：传感器主指标 + 分隔线 + 开关胶囊（≤2 一排，3–4 个 2×2） ──
   const compact = !!firstSensor && shown.length > 2
   const capsuleH = compact ? 30 : 40
-  const rowSpacing = compact ? 6 : 8
+  const rowSpacing = 8
   const rows: TileState[][] = []
   if (shown.length <= 2) {
     rows.push(shown)
@@ -291,7 +291,7 @@ export function MijiaCard({ data, family }: { data: MijiaData; family?: string }
   }
 
   return (
-    <VStack alignment="leading" spacing={0} padding={{ top: 12, bottom: compact ? 10 : 12, leading: 14, trailing: 14 }} {...bgProps()}>
+    <VStack alignment="leading" spacing={0} padding={{ top: 12, bottom: compact ? 8 : 12, leading: 14, trailing: 14 }} {...bgProps()}>
       <HStack spacing={6} alignment="center" frame={{ height: 16, maxWidth: "infinity" }}>
         {firstSensor ? (
           <Link url={linkFor(firstSensor.did, firstSensor.model)}>

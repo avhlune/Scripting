@@ -23,7 +23,7 @@ import {
   setDeepLinkTemplate, setSmallTapMode,
 } from "./deeplink"
 
-const APP_VERSION = "1.0.6"
+const APP_VERSION = "1.0.7"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const C_GREEN = { light: "#10B981", dark: "#5CE0A8" } as any
@@ -278,7 +278,7 @@ export default function ConfigView() {
           <Text font={12.5} foregroundStyle={C_SUB}>
             1. 登录小米账号：推荐「网页登录」，在小米官方页面完成短信验证码 / 滑块；之后 serviceToken 过期会自动续期。{"\n"}
             2. 拉取设备列表，勾选最多 4 个设备，可排序、改名。{"\n"}
-            3. 桌面添加 Scripting 小组件 → Script 选「米家」。中号显示大号温湿度 + 开关胶囊：点胶囊右端电源钮开关，点胶囊其余位置或温湿度跳到米家 App 设备页；小号为简化版。
+            3. 桌面添加 Scripting 小组件 → Script 选「米家」。中号显示大号温湿度 + 开关胶囊：点胶囊主体（图标、名称、功率任意位置）开 / 关设备，点胶囊右端箭头钮进米家 App 设备页；点顶部温湿度进温度计的米家页；小号为简化版。
           </Text>
         </Section>
 
@@ -308,7 +308,7 @@ export default function ConfigView() {
 
         <Section
           header={<Text>{`设备选择（${selected.length}/${MAX_SELECTED}）`}</Text>}
-          footer={<Text>第一个温湿度传感器显示在顶部（大号温度 + 湿度 + 电量）；其余设备显示为可点按的开关胶囊。蓝牙温湿度计读不到 miotspec 时自动用云端事件兜底。</Text>}
+          footer={<Text>第一个温湿度传感器显示在顶部（大号温度 + 湿度 + 电量）；其余设备显示为开关胶囊（主体点按开关，右端箭头进米家）。蓝牙温湿度计读不到 miotspec 时自动用云端事件兜底。</Text>}
         >
           <HStack spacing={8}>
             <Button title="拉取设备列表" buttonStyle="bordered" controlSize="mini" action={pullDevices} />

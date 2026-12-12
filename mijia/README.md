@@ -29,8 +29,8 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/mijia.scripting
 - **蓝牙兜底**：蓝牙温湿度计（经小爱音箱等网关上云）miotspec 读不到时，自动改用 `/user/get_user_device_data` 读事件 `prop.temperature` / `prop.humidity`（参考 Xiaomi Miot Auto），命中的键名会缓存。
 - **小组件**
   - 中号：顶部 传感器名 / 大号温度 / 💧 湿度 / 🔋 电量 + 更新时间 HH:MM；下方开关胶囊（2 个左右排，3–4 个 2×2），显示图标、名称、开关状态与功率。每个胶囊分两块点击区域：
-    - **主体（图标 + 名称 + 功率）**：跳到米家 App 里该设备的控制页；
-    - **右端电源钮**（触控区 44×40pt 起）：通过 AppIntent 调 `prop/set` 取反，随后 `Widget.reloadAll()`。开态实心绿 `#5CE0A8`，关态半透明白。
+    - **主体（图标 + 名称 + 功率 + 留白，整块可点）**：通过 AppIntent 调 `prop/set` 取反，随后 `Widget.reloadAll()`；
+    - **右端箭头钮**（`arrow.up.forward`，触控区 44×40pt 起）：用 `Link` 跳到米家 App 里该设备的控制页。关态半透明白底，开态在绿胶囊上叠一层浅深绿。1.0.7 起不再用电源图标，避免和开关混淆。
     - 顶部温湿度（传感器名与大号读数）点一下跳到温度计的米家页；非开关胶囊（第二个传感器、未识别、离线设备）整块点按也跳转，离线页交给米家自己处理。
   - 小号：传感器读数 + 最多 2 个圆形开关钮。默认点圆钮开关；设置页「高级 → 小号小组件点按」可改为「整块跳转米家」（跳顶部传感器，没有传感器时跳第一个设备）。
   - 支持透明 / 模糊背景小组件（自动不铺底色）；配色与 ip / magpie 的 `theme.ts` 一致，开态绿色 `#5CE0A8`。
@@ -41,7 +41,7 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/mijia.scripting
 1. 导入后打开脚本「米家」→「网页登录（推荐）」，在小米官方页面里完成手机号 + 短信验证码登录，页面会自动关闭。
 2. 「拉取设备列表」→ 勾选设备（第一个温湿度传感器显示在顶部一行）。
 3. 桌面添加 Scripting 小组件 → Script 选「米家」。中号 / 小号均可，无需 Parameter。
-4. 点胶囊右端电源钮开关灯 / 插座，点胶囊其余位置跳米家设备页；右上角按钮手动刷新。
+4. 点胶囊主体开关灯 / 插座，点胶囊右端箭头钮跳米家设备页；右上角按钮手动刷新。
 
 ## 跳转米家设备页
 
@@ -64,7 +64,7 @@ mihome://device?uid={uid}&did={did}
 
 值会做 URL 编码。留空或填入没有 scheme 的内容时回退默认格式。例：`mihome://device?uid={uid}&did={did}&server={server}`、`mihome://plugin?did={did}&model={model}`。改完点「测试跳转」，选一个设备用系统 `Safari.openURL` 打开，确认能进到设备页。
 
-**实现机制**：SwiftUI / Scripting 的 `widgetURL` 每个小组件只能有一个，所以中号每块区域用 `Link` 包裹、各带自己的 URL；电源钮和刷新钮是带 `intent` 的 `Button`，不触发跳转。小号（systemSmall）系统不支持 `Link`，所以小号只能整块 `widgetURL`，于是做成二选一的设置。
+**实现机制**：SwiftUI / Scripting 的 `widgetURL` 每个小组件只能有一个，所以中号每块跳转区域（顶部温湿度、胶囊右端箭头钮、非开关胶囊）用 `Link` 包裹、各带自己的 URL；开关胶囊主体和刷新钮是带 `intent` 的 `Button`，不触发跳转。`Link` 与 `Button` 是兄弟节点，互不嵌套。小号（systemSmall）系统不支持 `Link`，所以小号只能整块 `widgetURL`，于是做成二选一的设置。
 
 ## 文件
 
@@ -88,7 +88,7 @@ mihome://device?uid={uid}&did={did}
 python3 pack.py mijia
 ```
 
-产出 `dist/mijia-<版本>.scripting`（当前 1.0.6）与 `dist/mijia.scripting`。
+产出 `dist/mijia-<版本>.scripting`（当前 1.0.7）与 `dist/mijia.scripting`。
 
 ## 已知限制
 
