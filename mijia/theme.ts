@@ -20,6 +20,9 @@ export const THEME = {
   capsuleOn: { light: "rgba(92,224,168,0.92)", dark: "rgba(92,224,168,0.92)" } as any,
   capsuleOff: { light: "rgba(255,255,255,0.12)", dark: "rgba(255,255,255,0.12)" } as any,
   onCapsule: { light: "#0B3D2C", dark: "#0B3D2C" } as any,
+  // 胶囊右端电源钮：开态实心 #5CE0A8 + 深色细环（与开态胶囊底区分），关态半透明白
+  powerOff: { light: "rgba(255,255,255,0.18)", dark: "rgba(255,255,255,0.18)" } as any,
+  powerOnRing: { light: "rgba(11,61,44,0.45)", dark: "rgba(11,61,44,0.45)" } as any,
   bg: {
     light: "rgba(26,40,64,0.72)",
     dark: "rgba(16,24,40,0.78)",

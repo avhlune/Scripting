@@ -28,6 +28,8 @@ export interface SelectedDevice {
 export interface TileState {
   did: string
   name: string
+  /** 设备 model，用于跳转链接 {model} 占位符（1.0.6 起写入，旧缓存可能缺失） */
+  model?: string
   kind: "sensor" | "switch" | "unknown"
   icon: string
   online: boolean
@@ -280,6 +282,7 @@ export async function refreshMijiaData(): Promise<MijiaData> {
       const tile: TileState = {
         did: s.did,
         name: s.name,
+        model: s.model,
         kind: m?.kind || "unknown",
         icon: iconFor(m),
         online: true,

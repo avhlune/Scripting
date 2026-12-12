@@ -18,8 +18,12 @@ import {
   saveSelected, SelectedDevice,
 } from "./mijia"
 import { resolveMapping } from "./miot_spec"
+import {
+  DEFAULT_DEEPLINK_TPL, deviceDeepLink, getDeepLinkTemplate, getSmallTapMode,
+  setDeepLinkTemplate, setSmallTapMode,
+} from "./deeplink"
 
-const APP_VERSION = "1.0.5"
+const APP_VERSION = "1.0.6"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const C_GREEN = { light: "#10B981", dark: "#5CE0A8" } as any
@@ -206,6 +210,55 @@ export default function ConfigView() {
     }
   }
 
+  async function editDeepLinkTpl() {
+    const v = await Dialog.prompt({
+      title: "跳转链接格式",
+      message: `占位符：{did} 设备 ID、{model} 型号、{uid} 小米 ID、{server} 区域。\n留空恢复默认：\n${DEFAULT_DEEPLINK_TPL}`,
+      defaultValue: getDeepLinkTemplate(),
+      placeholder: DEFAULT_DEEPLINK_TPL,
+      confirmLabel: "保存",
+    })
+    if (v === null) return
+    setDeepLinkTemplate(v)
+    Widget.reloadAll()
+    reload()
+  }
+
+  async function testDeepLink() {
+    const list = getSelected()
+    if (!list.length) {
+      await Dialog.alert("请先勾选至少一个设备")
+      return
+    }
+    let s = list[0]
+    if (list.length > 1) {
+      const idx = await Dialog.actionSheet({
+        title: "测试跳转",
+        message: "选择要在米家 App 里打开的设备",
+        cancelButton: true,
+        actions: list.map((x) => ({ label: x.name })),
+      })
+      if (idx === null || idx === undefined || idx < 0) return
+      s = list[idx]
+    }
+    const url = deviceDeepLink(s.did, s.model)
+    const ok = await Safari.openURL(url).catch(() => false)
+    if (!ok) await Dialog.alert(`无法打开：\n${url}\n\n请确认已安装米家 App，或修改跳转链接格式。`)
+  }
+
+  async function chooseSmallTap() {
+    const idx = await Dialog.actionSheet({
+      title: "小号小组件点按",
+      message: "小号空间有限，只能二选一",
+      cancelButton: true,
+      actions: [{ label: "圆钮开关设备（默认）" }, { label: "整块跳转米家（顶部传感器 / 第一个设备）" }],
+    })
+    if (idx === null || idx === undefined || idx < 0) return
+    setSmallTapMode(idx === 1 ? "open" : "toggle")
+    Widget.reloadAll()
+    reload()
+  }
+
   async function preview(family: string) {
     if (hasAuth() && getSelected().length) await refreshMijiaData().catch(() => null)
     await Widget.preview({
@@ -225,7 +278,7 @@ export default function ConfigView() {
           <Text font={12.5} foregroundStyle={C_SUB}>
             1. 登录小米账号：推荐「网页登录」，在小米官方页面完成短信验证码 / 滑块；之后 serviceToken 过期会自动续期。{"\n"}
             2. 拉取设备列表，勾选最多 4 个设备，可排序、改名。{"\n"}
-            3. 桌面添加 Scripting 小组件 → Script 选「米家」。中号显示大号温湿度 + 开关胶囊，点按胶囊即可开关；小号为简化版。
+            3. 桌面添加 Scripting 小组件 → Script 选「米家」。中号显示大号温湿度 + 开关胶囊：点胶囊右端电源钮开关，点胶囊其余位置或温湿度跳到米家 App 设备页；小号为简化版。
           </Text>
         </Section>
 
@@ -295,6 +348,27 @@ export default function ConfigView() {
             <Spacer />
             <Button title="小号预览" buttonStyle="bordered" controlSize="mini" action={() => preview("systemSmall")} />
             <Button title="中号预览" buttonStyle="bordered" controlSize="mini" action={() => preview("systemMedium")} />
+          </HStack>
+        </Section>
+
+        <Section
+          header={<Text>高级</Text>}
+          footer={<Text>{`跳转链接默认 ${DEFAULT_DEEPLINK_TPL}（来自 Xiaomi Miot Auto）。米家没有公开文档，新版米家如不认可改格式，占位符 {did} {model} {uid} {server}。`}</Text>}
+        >
+          <HStack spacing={8} alignment="center">
+            <VStack alignment="leading" spacing={2} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+              <Text font={14} foregroundStyle={C_TITLE}>跳转链接格式</Text>
+              <Text font={11} foregroundStyle={C_SUB} lineLimit={2}>{getDeepLinkTemplate() || "默认"}</Text>
+            </VStack>
+            <Button title="修改" buttonStyle="bordered" controlSize="mini" action={editDeepLinkTpl} />
+            <Button title="测试跳转" buttonStyle="bordered" controlSize="mini" action={testDeepLink} />
+          </HStack>
+          <HStack spacing={8} alignment="center">
+            <VStack alignment="leading" spacing={2} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+              <Text font={14} foregroundStyle={C_TITLE}>小号小组件点按</Text>
+              <Text font={11} foregroundStyle={C_SUB} lineLimit={1}>{getSmallTapMode() === "open" ? "整块跳转米家" : "圆钮开关设备"}</Text>
+            </VStack>
+            <Button title="选择" buttonStyle="bordered" controlSize="mini" action={chooseSmallTap} />
           </HStack>
         </Section>
       </List>
