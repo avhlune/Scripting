@@ -506,6 +506,10 @@ export function AccountDetailSheet(props: {
             value={isEnabled}
             onChanged={setIsEnabled}
           />
+
+          <Text font="caption" foregroundStyle="secondaryLabel" textSelection={true}>
+            {`${localize("小组件参数（绑定本账号）")}: id:${account.id}`}
+          </Text>
         </Section>
 
         <ProviderWidgetStyleSection

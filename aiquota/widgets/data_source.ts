@@ -21,6 +21,7 @@ import {
 } from "../services/refresh_service"
 import { effectiveWidgetStyle } from "../utils/widget_progress_style"
 import { buildWidgetMetric } from "./metric_data"
+import { orderWidgetAccountsByParameter, parseWidgetParameter } from "./account_binding"
 import { getWidgetStatusOrUpdateTime } from "./refresh_planner"
 import {
   computeAccountOverallQuota,
@@ -446,55 +447,9 @@ export function loadWidgetRenderData(forceDemo?: boolean): WidgetRenderData {
   let parameterTokensCount = 0
   const param = (Widget.parameter || "").trim()
   if (param) {
-    const tokens = param
-      .toLowerCase()
-      .split(/[,，;\s]+/)
-      .map((t) => t.trim())
-      .filter(Boolean)
-
-    parameterTokensCount = tokens.length
-
-    if (tokens.length === 1) {
-      // 填入单个参数（如 "newapi"）：匹配该供应商的所有账号/批次，全部置顶
-      const token = tokens[0]
-      const matched: WidgetAccountData[] = []
-      const remaining: WidgetAccountData[] = []
-
-      for (const a of accountDataList) {
-        if (
-          a.id.toLowerCase() === token ||
-          a.provider.toLowerCase() === token ||
-          (a.displayName.toLowerCase().includes(token) || localize(a.displayName).toLowerCase().includes(token))
-        ) {
-          matched.push(a)
-        } else {
-          remaining.push(a)
-        }
-      }
-      if (matched.length > 0) {
-        accountDataList = [...matched, ...remaining]
-      }
-    } else if (tokens.length > 1) {
-      // 填入多个参数（如 "kiro, codex"）：每个参数依次认领一个卡片插槽
-      const matched: WidgetAccountData[] = []
-      const remaining: WidgetAccountData[] = [...accountDataList]
-
-      for (const token of tokens) {
-        const foundIdx = remaining.findIndex(
-          (a) =>
-            a.id.toLowerCase() === token ||
-            a.provider.toLowerCase() === token ||
-            (a.displayName.toLowerCase().includes(token) || localize(a.displayName).toLowerCase().includes(token))
-        )
-        if (foundIdx !== -1) {
-          const [item] = remaining.splice(foundIdx, 1)
-          matched.push(item)
-        }
-      }
-      if (matched.length > 0) {
-        accountDataList = [...matched, ...remaining]
-      }
-    }
+    // 匹配优先级：账号 id > 供应商/显示名精确 > 显示名包含；同名账号靠 id 各绑各的
+    parameterTokensCount = parseWidgetParameter(param).length
+    accountDataList = orderWidgetAccountsByParameter(accountDataList, param, localize)
   } else {
     // 未填写参数时，如果有交互选中的活跃钱包，将其放到底端主卡展示
     let activeWalletId: string | null = null
