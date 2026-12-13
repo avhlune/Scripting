@@ -61,6 +61,96 @@ export function parseNewAPIUserSelf(
   }
 }
 
+/** New API 令牌用量接口：必须带尾斜杠（无尾斜杠会 301，而共享 fetch 拒绝跟随重定向） */
+export function buildNewAPITokenUsageURL(base: string): string {
+  return `${base.replace(/\/+$/, "")}/api/usage/token/`
+}
+
+/**
+ * New API GET /api/usage/token/（Bearer sk-）：
+ * 成功 { success: true, data: { user_quota: { total_available, total_used?, total_granted? } } }
+ * 失败 { success: false, message }（无效 key 为 HTTP 401）
+ * 数值为内部 quota 单位，除以 quota_per_unit 得到金额；缺失字段保持未知，不置 0。
+ */
+export function parseNewAPITokenUsage(
+  json: Record<string, unknown>,
+  opts: { quotaPerUnit: number; currency: string }
+): { window: QuotaWindow } {
+  if (json.success === false) {
+    const msg = typeof json.message === "string" && json.message ? json.message : "success=false"
+    throw new GatewayParseError("business", `New API 返回业务错误：${msg}`)
+  }
+  const data = json.data && typeof json.data === "object" ? (json.data as Record<string, unknown>) : undefined
+  const uq = data && data.user_quota && typeof data.user_quota === "object"
+    ? (data.user_quota as Record<string, unknown>)
+    : undefined
+  if (!uq) throw new GatewayParseError("missingField", "New API 响应缺少 data.user_quota 字段")
+  const availRaw = num(uq.total_available)
+  if (availRaw === undefined) throw new GatewayParseError("missingField", "New API 响应缺少 user_quota.total_available 字段")
+  const usedRaw = num(uq.total_used)
+  const grantedRaw = num(uq.total_granted)
+  const u = opts.quotaPerUnit
+  const remaining = availRaw / u
+  const used = usedRaw !== undefined ? usedRaw / u : undefined
+  const total = grantedRaw !== undefined && grantedRaw > 0
+    ? grantedRaw / u
+    : used !== undefined ? remaining + used : undefined
+  const window: QuotaWindow = total !== undefined && total > 0
+    ? {
+        id: "newapi.token.usage",
+        name: "令牌额度",
+        usedPercentage: used !== undefined ? Math.min(Math.max((used / total) * 100, 0), 100) : Math.min(Math.max((1 - remaining / total) * 100, 0), 100),
+        isExhausted: remaining <= 0,
+        exactCounts: { used, remaining, total },
+        unit: opts.currency,
+        resetSemantics: "nonResettingAllowance",
+      }
+    : {
+        id: "newapi.token.wallet",
+        name: "令牌可用余额",
+        unit: opts.currency,
+        wallet: { currency: opts.currency, total: remaining, isMonetary: ["USD", "CNY", "EUR"].includes(opts.currency) },
+      }
+  return { window }
+}
+
+/**
+ * 根据 /api/usage/token/ 的 HTTP 状态与响应体决定结果：
+ * - 404 → 回退老路径（/v1/dashboard/billing/*）
+ * - 401/403 → 凭据错误（带服务端 message）
+ * - 其他非 2xx → 服务端错误
+ * - 2xx → parseNewAPITokenUsage（success:false 报业务错误）
+ */
+export type NewAPITokenUsageDecision =
+  | { kind: "fallback" }
+  | { kind: "ok"; window: QuotaWindow }
+  | { kind: "error"; failure: "invalidCredential" | "server" | "rateLimited" | "unreadableResponse"; message: string }
+
+export function decideNewAPITokenUsage(
+  status: number,
+  json: Record<string, unknown> | undefined,
+  opts: { quotaPerUnit: number; currency: string }
+): NewAPITokenUsageDecision {
+  if (status === 404) return { kind: "fallback" }
+  const msg = json && typeof json.message === "string" && json.message ? json.message : ""
+  if (status === 401 || status === 403) {
+    return { kind: "error", failure: "invalidCredential", message: `New API 令牌无效（HTTP ${status}${msg ? `: ${msg}` : ""}）` }
+  }
+  if (status === 429) return { kind: "error", failure: "rateLimited", message: "HTTP 429" }
+  if (status < 200 || status >= 300) {
+    return { kind: "error", failure: "server", message: `New API HTTP ${status}${msg ? `: ${msg}` : ""}` }
+  }
+  if (!json) return { kind: "error", failure: "unreadableResponse", message: "New API /api/usage/token/ 响应不是 JSON" }
+  try {
+    return { kind: "ok", window: parseNewAPITokenUsage(json, opts).window }
+  } catch (err) {
+    if (err instanceof GatewayParseError) {
+      return { kind: "error", failure: err.kind === "business" ? "server" : "unreadableResponse", message: err.message }
+    }
+    throw err
+  }
+}
+
 /**
  * New API token 模式：subscription + usage（OpenAI 旧账单格式，total_usage 单位为美分）。
  * usageResult = undefined 表示 usage 请求失败（已用未知），不能当作 0。

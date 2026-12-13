@@ -15,6 +15,7 @@ const CHINESE: Readonly<Record<string, string>> = {
 const ENGLISH: Record<string, string> = {
   "AI 额度看板": "AI Quota",
   "AI Quota": "AI Quota",
+  "HTTP 404，若为 New API 网关请改用 New API 类型": "HTTP 404. If this is a New API gateway, switch the account type to New API.",
   "账号剩余额度": "Remaining by Account",
   "额度耗尽": "Depleted",
   "偏好": "Preferences",

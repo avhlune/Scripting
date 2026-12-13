@@ -18,11 +18,11 @@ export const PROVIDERS_CATALOG: ProviderMeta[] = [
     credentialLabel: "网关凭证 (支持 Token 或 UserID:AccessToken)",
     credentialPrompt: "粘贴 sk-... 或 user_id:system_token",
     credentialHelp:
-      "支持标准 /v1/dashboard/billing/* 令牌查询，或按 user_id:system_token 查询 /api/user/self 账户余额；内部 quota 折算单位可在下方配置",
+      "sk- 令牌优先查询 /api/usage/token/，不支持时回退 /v1/dashboard/billing/*；或按 user_id:system_token 查询 /api/user/self 账户余额；内部 quota 折算单位可在下方配置",
     requiresGatewayAddress: true,
     gatewayDefaultPort: "3000",
     endpointSummary:
-      "GET {baseURL}/v1/dashboard/billing/subscription & usage 或 /api/user/self",
+      "GET {baseURL}/api/usage/token/（404 回退 /v1/dashboard/billing/*）或 /api/user/self",
     authSummary: "Bearer Token + 可选 New-Api-User 请求头",
   },
   {

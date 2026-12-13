@@ -1,8 +1,11 @@
 import { ProviderQuotaHandler } from "../models/types"
 import { normalizeGatewayServerAddress } from "../utils/credential_store"
+import { fetch } from "scripting"
 import { QuotaQueryError, fetchJsonStrict } from "./_shared/http"
 import {
   DEFAULT_QUOTA_CURRENCY,
+  buildNewAPITokenUsageURL,
+  decideNewAPITokenUsage,
   GatewayParseError,
   parseNewAPITokenBilling,
   parseNewAPIUserSelf,
@@ -48,7 +51,39 @@ export const queryNewAPIQuota: ProviderQuotaHandler = async (accountID, envelope
     }
   }
 
-  // 模式 B: OpenAI 兼容账单接口 /v1/dashboard/billing/subscription & usage
+  // 模式 B1: New API 令牌用量接口 GET /api/usage/token/（带尾斜杠，避免 301 被拒绝跟随）
+  const usageURL = buildNewAPITokenUsageURL(base)
+  let resp
+  try {
+    resp = await fetch(usageURL, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      timeout: 15,
+      allowInsecureRequest: usageURL.startsWith("http:"),
+      handleRedirect: async () => null,
+    })
+  } catch (err) {
+    throw new QuotaQueryError("network", err instanceof Error ? err.message : "网络请求失败")
+  }
+  let usageJson: Record<string, unknown> | undefined
+  try {
+    const parsed = await resp.json()
+    usageJson = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : undefined
+  } catch {
+    usageJson = undefined
+  }
+  const decision = decideNewAPITokenUsage(resp.status, usageJson, {
+    quotaPerUnit: parseQuotaPerUnit(envelope.metadata.quotaPerUnit),
+    currency,
+  })
+  if (decision.kind === "ok") {
+    return { accountID, collectedAt, providerPlanName: "API", windows: [decision.window] }
+  }
+  if (decision.kind === "error") {
+    throw new QuotaQueryError(decision.failure, decision.message)
+  }
+
+  // 模式 B2（404 回退）: OpenAI 兼容账单接口 /v1/dashboard/billing/subscription & usage
   const sub = await fetchJsonStrict(`${base}/v1/dashboard/billing/subscription`, {
     headers: { Authorization: `Bearer ${token}` },
     allowSameOriginRedirect: true,
