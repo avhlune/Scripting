@@ -1,3 +1,4 @@
+import { WIDGET_THEME, widgetRefreshColor } from "../widget_theme"
 import { localize } from "../../utils/localization"
 import {
   Button,
@@ -34,12 +35,12 @@ export function SmallWidgetView(props: {
         <Image
           systemName="chart.bar.doc.horizontal.fill"
           font={20}
-          foregroundStyle="accentColor"
+          foregroundStyle={WIDGET_THEME.accent}
         />
-        <Text font="headline" fontWeight="bold">
+        <Text font="headline" fontWeight="bold" foregroundStyle={WIDGET_THEME.text}>
           {localize("AI Quota")}</Text>
         <Spacer />
-        <Text font="caption2" foregroundStyle="secondaryLabel">
+        <Text font="caption2" foregroundStyle={WIDGET_THEME.muted}>
           {localize("请在小组件参数中指定供应商（如 codex）或在应用内添加账号")}</Text>
       </VStack>
     )
@@ -50,7 +51,7 @@ export function SmallWidgetView(props: {
   const statusText = account.updateStatusText || (hasData && lastUpdatedAt ? `更新于 ${lastUpdatedAt}` : "")
   const useSummary = Boolean(layout.primary)
   const refreshing = account.updateStatusText === "正在刷新..."
-  const refreshColor = refreshing ? "systemBlue" : account.isUpdateWarning ? "systemOrange" : "secondaryLabel"
+  const refreshColor = widgetRefreshColor(refreshing, account.isUpdateWarning)
   const statusLabel = statusText ? localize(statusText) : ""
   const refreshLabel = localize("刷新")
   const showStatus = Boolean(statusLabel) && (!useSummary || refreshing || account.isUpdateWarning)

@@ -1,3 +1,4 @@
+import { WIDGET_THEME } from "../widget_theme"
 import { localize } from "../../utils/localization"
 import {
   Text,
@@ -32,7 +33,7 @@ export function MultiQuotaAdaptiveList(props: {
   if (!quotas || quotas.length === 0) {
     return (
       <VStack alignment="leading" spacing={2}>
-        <Text font={10} foregroundStyle="secondaryLabel">
+        <Text font={10} foregroundStyle={WIDGET_THEME.muted}>
           {localize("暂无配额数据")}</Text>
       </VStack>
     )

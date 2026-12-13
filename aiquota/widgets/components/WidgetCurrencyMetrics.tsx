@@ -1,3 +1,4 @@
+import { WIDGET_THEME } from "../widget_theme"
 import { HStack, Spacer, Text, VStack } from "scripting"
 import type { WidgetCurrencyMetric } from "../metric_data"
 
@@ -8,11 +9,11 @@ const displayTitle = (metric: WidgetCurrencyMetric) => {
   return title.endsWith(suffix) ? title.slice(0, -suffix.length) : title
 }
 
-const amountColor = (metric: WidgetCurrencyMetric) => metric.kind === "spend" ? "systemBlue" as const : "label" as const
+const amountColor = (metric: WidgetCurrencyMetric) => metric.kind === "spend" ? WIDGET_THEME.accent : WIDGET_THEME.text
 
 function CurrencyTitle({ metric, font }: { metric: WidgetCurrencyMetric; font: number }) {
   return (
-    <Text font={font} fontWeight="semibold" foregroundStyle="secondaryLabel"
+    <Text font={font} fontWeight="semibold" foregroundStyle={WIDGET_THEME.muted}
       lineLimit={2} minScaleFactor={0.78} fixedSize={{ horizontal: false, vertical: true }}
       frame={{ maxWidth: "infinity", alignment: "leading" }}>
       {displayTitle(metric)}
@@ -32,7 +33,7 @@ function CurrencyValue({ metric, font, compact }: {
         {metric.value}
       </Text>
       <Spacer minLength={0} />
-      <Text font={compact ? 8 : 10} fontWeight="medium" foregroundStyle="secondaryLabel"
+      <Text font={compact ? 8 : 10} fontWeight="medium" foregroundStyle={WIDGET_THEME.muted}
         lineLimit={1} fixedSize={{ horizontal: true, vertical: false }} layoutPriority={2}>
         {metric.currency}
       </Text>
@@ -54,7 +55,7 @@ export function WidgetCurrencyMetrics({ metrics, compact }: { metrics: WidgetCur
           if (dense) {
             return (
               <HStack key={item.id} alignment="firstTextBaseline" spacing={5}>
-                <Text font={compact ? 8.5 : 10} foregroundStyle="secondaryLabel"
+                <Text font={compact ? 8.5 : 10} foregroundStyle={WIDGET_THEME.muted}
                   lineLimit={2} minScaleFactor={0.76} fixedSize={{ horizontal: false, vertical: true }}>
                   {item.title}
                 </Text>
@@ -99,10 +100,10 @@ export function WidgetCurrencyMetrics({ metrics, compact }: { metrics: WidgetCur
             <HStack alignment="top" spacing={compact ? 8 : 12} frame={{ maxWidth: "infinity", alignment: "leading" }}>
               {details.map(({ label, value }) => (
                 <VStack key={label} alignment="leading" spacing={1} frame={{ maxWidth: "infinity", alignment: "leading" }}>
-                  <Text font={compact ? 8 : 9} foregroundStyle="secondaryLabel" lineLimit={1} minScaleFactor={0.8}>
+                  <Text font={compact ? 8 : 9} foregroundStyle={WIDGET_THEME.muted} lineLimit={1} minScaleFactor={0.8}>
                     {label}
                   </Text>
-                  <Text font={compact ? 10 : 12} fontWeight="semibold" monospacedDigit={true}
+                  <Text font={compact ? 10 : 12} fontWeight="semibold" foregroundStyle={WIDGET_THEME.text} monospacedDigit={true}
                     lineLimit={1} minScaleFactor={0.68}>
                     {value}
                   </Text>
@@ -111,7 +112,7 @@ export function WidgetCurrencyMetrics({ metrics, compact }: { metrics: WidgetCur
             </HStack>
           ) : null}
           {metric.countdown ? (
-            <Text font={compact ? 8 : 9} foregroundStyle="secondaryLabel" lineLimit={1} minScaleFactor={0.78}>
+            <Text font={compact ? 8 : 9} foregroundStyle={WIDGET_THEME.muted} lineLimit={1} minScaleFactor={0.78}>
               {metric.countdown}
             </Text>
           ) : null}

@@ -1,3 +1,4 @@
+import { WIDGET_THEME, widgetStatusColor } from "../widget_theme"
 import { localizeAccountName } from "../../utils/providers_catalog"
 import { localize } from "../../utils/localization"
 import {
@@ -8,7 +9,6 @@ import {
 } from "scripting"
 import type { VirtualNode } from "scripting"
 import type { WidgetAccountData } from "../types"
-import { getQuotaStatusColor } from "../utils"
 import { WidgetQuotaStatusDot } from "./WidgetQuotaStatusDot"
 
 export function WidgetHeader(props: {
@@ -20,7 +20,7 @@ export function WidgetHeader(props: {
   trailing?: VirtualNode
 }) {
   const { account, size = "small", showCountdown = false, adaptTransparent = false, trailing } = props
-  const statusColor = account.statusColor ?? getQuotaStatusColor(account.worstUsedPercentage)
+  const statusColor = widgetStatusColor(account.statusColor, account.worstUsedPercentage)
   const isCompact = size === "small"
 
   return (
@@ -30,7 +30,7 @@ export function WidgetHeader(props: {
         <Text
           font={isCompact ? 13 : 14}
           fontWeight="bold"
-          foregroundStyle="label"
+          foregroundStyle={WIDGET_THEME.text}
           lineLimit={1}
           minScaleFactor={trailing ? 0.75 : undefined}
         >
@@ -41,9 +41,9 @@ export function WidgetHeader(props: {
           <Text
             font={8}
             fontWeight="bold"
-            foregroundStyle="secondaryLabel"
+            foregroundStyle={WIDGET_THEME.muted}
             padding={{ horizontal: 5, vertical: 1 }}
-            background={<Capsule fill="quaternarySystemFill" />}
+            background={<Capsule fill={WIDGET_THEME.chip} />}
             lineLimit={1}
           >
             {localize(account.planName)}
@@ -57,7 +57,7 @@ export function WidgetHeader(props: {
       {/* 右侧：健康状态圆点与可选倒计时 */}
       <HStack alignment="center" spacing={4}>
         {showCountdown && account.earliestResetCountdown ? (
-          <Text font={8} foregroundStyle="secondaryLabel" lineLimit={1}>
+          <Text font={8} foregroundStyle={WIDGET_THEME.muted} lineLimit={1}>
             {localize(account.earliestResetCountdown)}
           </Text>
         ) : null}

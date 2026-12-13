@@ -1,6 +1,7 @@
+import { WidgetDivider } from "../components/WidgetDivider"
+import { WIDGET_THEME } from "../widget_theme"
 import { localize } from "../../utils/localization"
 import {
-  Divider,
   Image,
   Spacer,
   Text,
@@ -33,12 +34,12 @@ export function LargeWidgetView(props: {
         <Image
           systemName="chart.bar.doc.horizontal.fill"
           font={22}
-          foregroundStyle="accentColor"
+          foregroundStyle={WIDGET_THEME.accent}
         />
-        <Text font="headline" fontWeight="bold">
+        <Text font="headline" fontWeight="bold" foregroundStyle={WIDGET_THEME.text}>
           {localize("AI Quota")}</Text>
         <Spacer />
-        <Text font="caption2" foregroundStyle="secondaryLabel">
+        <Text font="caption2" foregroundStyle={WIDGET_THEME.muted}>
           {localize("暂未配置监控账号，请在应用内添加供应商")}</Text>
       </VStack>
     )
@@ -84,7 +85,7 @@ export function LargeWidgetView(props: {
         adaptTransparent={adaptTransparent}
         preview={preview}
       />
-      <Divider />
+      <WidgetDivider />
       <MediumAccountCard
         account={accounts[1]}
         heightMode="normal"

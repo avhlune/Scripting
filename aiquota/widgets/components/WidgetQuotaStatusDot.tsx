@@ -1,5 +1,6 @@
 import { Circle, ZStack } from "scripting"
 import type { Color } from "scripting"
+import { WIDGET_THEME } from "../widget_theme"
 
 export function WidgetQuotaStatusDot(props: {
   usedPercentage: number
@@ -20,7 +21,7 @@ export function WidgetQuotaStatusDot(props: {
 
   const baseSize = customBaseSize ?? (isCompact ? 5 : 5.5)
   const isExhausted = overallStatus === "exhausted" || usedPercentage >= 100
-  const dotColor: Color = isExhausted ? "systemGray" : statusColor
+  const dotColor: Color = isExhausted ? WIDGET_THEME.dim : statusColor
 
   // 1. 未开启适配透明模式时：圆点大小始终不变（恒等于 baseSize），仅颜色随额度变化（耗尽时为灰色）
   if (!adaptTransparent) {

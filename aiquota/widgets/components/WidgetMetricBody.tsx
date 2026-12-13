@@ -1,6 +1,7 @@
-import { Capsule, Divider, HStack, Spacer, Text, VStack } from "scripting"
+import { WidgetDivider } from "./WidgetDivider"
+import { WIDGET_THEME, widgetRemainingColor } from "../widget_theme"
+import { Capsule, HStack, Spacer, Text, VStack } from "scripting"
 import { localize } from "../../utils/localization"
-import { remainingQuotaColor } from "../../utils/theme"
 import type { WidgetMetric, WidgetMetricDetail } from "../types"
 import type { getWidgetMetricLayout } from "../metric_data"
 import { widgetBarStyle } from "../../utils/widget_progress_style"
@@ -12,20 +13,20 @@ import { WidgetQuotaDial } from "./WidgetQuotaDial"
 import { fitWidgetQuotaRow, WidgetMetricRows } from "./WidgetMetricRows"
 
 function metricColor(metric: WidgetMetric) {
-  if (metric.kind === "quota") return remainingQuotaColor(metric.percent)
-  if (metric.kind === "spend") return "systemBlue"
-  if (metric.kind === "unavailable") return "secondaryLabel"
-  return "label"
+  if (metric.kind === "quota") return widgetRemainingColor(metric.percent)
+  if (metric.kind === "spend") return WIDGET_THEME.accent
+  if (metric.kind === "unavailable") return WIDGET_THEME.dim
+  return WIDGET_THEME.text
 }
 
 function DetailLine({ label, value, compact }: WidgetMetricDetail & { compact: boolean }) {
   return (
     <HStack alignment="firstTextBaseline" spacing={5} frame={{ maxWidth: "infinity", alignment: "leading" }}>
-      <Text font={compact ? 9 : 11} foregroundStyle="secondaryLabel" lineLimit={1} minScaleFactor={0.8}>
+      <Text font={compact ? 9 : 11} foregroundStyle={WIDGET_THEME.muted} lineLimit={1} minScaleFactor={0.8}>
         {label}
       </Text>
       <Spacer minLength={0} />
-      <Text font={compact ? 9.5 : 11} fontWeight="semibold" foregroundStyle="label"
+      <Text font={compact ? 9.5 : 11} fontWeight="semibold" foregroundStyle={WIDGET_THEME.text}
         monospacedDigit={true} lineLimit={1} minScaleFactor={0.68} layoutPriority={1}>
         {value}
       </Text>
@@ -49,15 +50,15 @@ function MetricList({ metrics, compact, style }: { metrics: WidgetMetric[]; comp
     return (
       <VStack key={metric.id} alignment="leading" spacing={spacing} frame={{ maxWidth: "infinity", alignment: "leading" }}>
         <HStack alignment={metric.kind === "quota" ? "center" : "firstTextBaseline"} spacing={4}>
-          <Text font={titleFont} fontWeight="semibold" foregroundStyle="label" lineLimit={1} minScaleFactor={0.72}>
+          <Text font={titleFont} fontWeight="semibold" foregroundStyle={WIDGET_THEME.text} lineLimit={1} minScaleFactor={0.72}>
             {metric.title}
           </Text>
           {!detailsBelow && metric.countdown ? (
-            <Text font={8} foregroundStyle="secondaryLabel" lineLimit={1} minScaleFactor={0.75}>{metric.countdown}</Text>
+            <Text font={8} foregroundStyle={WIDGET_THEME.muted} lineLimit={1} minScaleFactor={0.75}>{metric.countdown}</Text>
           ) : null}
           <Spacer minLength={0} />
           {!detailsBelow && metric.kind === "quota" && metric.count ? (
-            <Text font={8} foregroundStyle="secondaryLabel" monospacedDigit={true}
+            <Text font={8} foregroundStyle={WIDGET_THEME.muted} monospacedDigit={true}
               lineLimit={1} minScaleFactor={0.65}>{metric.count}</Text>
           ) : null}
           {metric.kind === "quota" ? (
@@ -73,11 +74,11 @@ function MetricList({ metrics, compact, style }: { metrics: WidgetMetric[]; comp
         {reserveDetails ? (
           <HStack spacing={5} frame={rowHeight === undefined ? undefined : { height: 10 }}>
             {metric.countdown ? (
-              <Text font={8} foregroundStyle="secondaryLabel" lineLimit={1} minScaleFactor={0.72}>{metric.countdown}</Text>
+              <Text font={8} foregroundStyle={WIDGET_THEME.muted} lineLimit={1} minScaleFactor={0.72}>{metric.countdown}</Text>
             ) : null}
             <Spacer minLength={0} />
             {metric.kind === "quota" && metric.count ? (
-              <Text font={8} foregroundStyle="secondaryLabel" monospacedDigit={true}
+              <Text font={8} foregroundStyle={WIDGET_THEME.muted} monospacedDigit={true}
                 lineLimit={1} minScaleFactor={0.72} layoutPriority={1}>{metric.count}</Text>
             ) : null}
           </HStack>
@@ -99,9 +100,9 @@ function MetricList({ metrics, compact, style }: { metrics: WidgetMetric[]; comp
 
 function CountdownPill({ text, compact }: { text: string; compact: boolean }) {
   return (
-    <Text font={compact ? 9 : 11} fontWeight="medium" foregroundStyle="secondaryLabel"
+    <Text font={compact ? 9 : 11} fontWeight="medium" foregroundStyle={WIDGET_THEME.muted}
       lineLimit={1} minScaleFactor={0.72} padding={{ horizontal: compact ? 6 : 8, vertical: 3 }}
-      background={<Capsule fill="quaternarySystemFill" />}>
+      background={<Capsule fill={WIDGET_THEME.chip} />}>
       {text}
     </Text>
   )
@@ -135,7 +136,7 @@ function MetricSummary({ metric, supplemental, compact, progressStyle }: {
     </Text>
   )
   const title = (
-    <Text font={compact ? 11 : 14} fontWeight="semibold" foregroundStyle="label"
+    <Text font={compact ? 11 : 14} fontWeight="semibold" foregroundStyle={WIDGET_THEME.text}
       lineLimit={dense && compact ? 1 : 2} minScaleFactor={0.8}>
       {metric.title}
     </Text>
@@ -157,7 +158,7 @@ function MetricSummary({ metric, supplemental, compact, progressStyle }: {
         {hasBreakdown ? (
           <VStack alignment="leading" spacing={3} frame={{ maxWidth: "infinity", alignment: "leading" }}
             padding={{ horizontal: 9, vertical: 5 }}
-            background={{ style: "quaternarySystemFill", shape: { type: "rect", cornerRadius: 8, style: "continuous" } }}>
+            background={{ style: WIDGET_THEME.chip, shape: { type: "rect", cornerRadius: 8, style: "continuous" } }}>
             {count ? <DetailLine label={localize("剩余")} value={count} compact={false} /> : null}
             {detailRows.map(({ id, label, value }) => <DetailLine key={id} label={label} value={value} compact={false} />)}
           </VStack>
@@ -173,13 +174,13 @@ function MetricSummary({ metric, supplemental, compact, progressStyle }: {
     <VStack alignment="leading" spacing={3} frame={{ maxWidth: "infinity", alignment: "leading" }}>
       {pairedBalance ? (
         <VStack alignment="leading" spacing={3} frame={{ maxWidth: "infinity", alignment: "leading" }}>
-          {!dial ? <Divider /> : null}
+          {!dial ? <WidgetDivider /> : null}
           <HStack spacing={5} frame={{ maxWidth: "infinity", alignment: "leading" }}>
-            <Text font={9.5} foregroundStyle="secondaryLabel" lineLimit={1} minScaleFactor={0.72}>
+            <Text font={9.5} foregroundStyle={WIDGET_THEME.muted} lineLimit={1} minScaleFactor={0.72}>
               {countdown ?? pairedBalance.label}
             </Text>
             <Spacer minLength={0} />
-            <Text font={10} fontWeight="semibold" foregroundStyle="label" monospacedDigit={true}
+            <Text font={10} fontWeight="semibold" foregroundStyle={WIDGET_THEME.text} monospacedDigit={true}
               lineLimit={1} minScaleFactor={0.68} layoutPriority={1}
               accessibilityLabel={`${pairedBalance.label}: ${pairedBalance.value}`}>
               {pairedBalance.value}
@@ -188,7 +189,7 @@ function MetricSummary({ metric, supplemental, compact, progressStyle }: {
         </VStack>
       ) : countdown ? <CountdownPill text={countdown} compact={true} /> : null}
       {count ? (
-        <Text font={9} foregroundStyle="secondaryLabel" monospacedDigit={true}
+        <Text font={9} foregroundStyle={WIDGET_THEME.muted} monospacedDigit={true}
           lineLimit={1} minScaleFactor={0.72}>{count}</Text>
       ) : null}
       {!pairedBalance ? detailRows.map(({ id, label, value }) => (
@@ -221,7 +222,7 @@ export function WidgetMetricBody({ layout, compact, progressStyle = "auto" }: {
   if (primary) return <MetricSummary metric={primary} supplemental={supplemental} compact={compact} progressStyle={progressStyle} />
   if (metrics.length) return <MetricList metrics={metrics} compact={compact} style={widgetBarStyle(progressStyle)} />
   return (
-    <Text font={compact ? 14 : 17} fontWeight="semibold" foregroundStyle="secondaryLabel" lineLimit={2}>
+    <Text font={compact ? 14 : 17} fontWeight="semibold" foregroundStyle={WIDGET_THEME.muted} lineLimit={2}>
       {localize("暂无配额数据")}
     </Text>
   )

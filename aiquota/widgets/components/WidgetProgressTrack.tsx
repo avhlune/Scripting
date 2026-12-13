@@ -1,8 +1,7 @@
+import { WIDGET_THEME, widgetRemainingColor } from "../widget_theme"
 import { Capsule, GeometryReader, PathShape, ZStack } from "scripting"
 import type { Path2D, Size } from "scripting"
-import { remainingQuotaColor } from "../../utils/theme"
 import type { WidgetBarStyle } from "../../utils/widget_progress_style"
-import { getProgressBarTrackColor } from "../utils"
 
 const clamp = (fraction: number) => Math.max(0, Math.min(1, fraction))
 
@@ -47,8 +46,8 @@ export function WidgetProgressTrack({ percent, height, style = "capsule" }: {
   style?: WidgetBarStyle
 }) {
   const fraction = clamp(percent / 100)
-  const track = getProgressBarTrackColor()
-  const color = remainingQuotaColor(percent)
+  const track = WIDGET_THEME.track
+  const color = widgetRemainingColor(percent)
   return (
     <GeometryReader frame={{ height }} accessibilityHidden={true}>
       {({ size }) => {

@@ -1,3 +1,4 @@
+import { WIDGET_THEME, widgetRemainingColor } from "../widget_theme"
 import { localize } from "../../utils/localization"
 import {
   HStack,
@@ -7,7 +8,6 @@ import {
 } from "scripting"
 import type { WidgetQuotaItem } from "../types"
 import { formatWidgetCountdown } from "../utils"
-import { remainingQuotaColor } from "../../utils/theme"
 import type { WidgetBarStyle } from "../../utils/widget_progress_style"
 import { WidgetProgressNumber } from "./WidgetProgressNumber"
 import { WidgetProgressTrack } from "./WidgetProgressTrack"
@@ -39,7 +39,7 @@ export function QuotaProgressBar(props: {
 
   const metric = item.metric
   const percent = metric.kind === "quota" ? metric.percent : 0
-  const barColor = remainingQuotaColor(percent)
+  const barColor = widgetRemainingColor(percent)
 
   // 各额度刷新时间（直接显示在标题后面）
   const countdownText =
@@ -70,13 +70,13 @@ export function QuotaProgressBar(props: {
       <HStack alignment="center" spacing={6}
         frame={{ maxWidth: "infinity", height: inline ? barHeight + 6 : undefined }}>
         {!hideLabel ? (
-          <Text font={titleFontSize} fontWeight="bold" foregroundStyle="label" lineLimit={1} minScaleFactor={0.78}>
+          <Text font={titleFontSize} fontWeight="bold" foregroundStyle={WIDGET_THEME.text} lineLimit={1} minScaleFactor={0.78}>
             {item.name}
           </Text>
         ) : null}
         <Spacer minLength={0} />
         <Text font={valueFontSize} fontWeight="bold" monospacedDigit={true} lineLimit={1} minScaleFactor={0.72}
-          foregroundStyle={metric.kind === "spend" ? "systemBlue" : metric.kind === "unavailable" ? "secondaryLabel" : "label"}>
+          foregroundStyle={metric.kind === "spend" ? WIDGET_THEME.accent : metric.kind === "unavailable" ? WIDGET_THEME.dim : WIDGET_THEME.text}>
           {metric.value}
         </Text>
       </HStack>
@@ -93,7 +93,7 @@ export function QuotaProgressBar(props: {
           <Text
             font={titleFontSize}
             fontWeight="bold"
-            foregroundStyle="label"
+            foregroundStyle={WIDGET_THEME.text}
             lineLimit={1}
             frame={{ width: 68, alignment: "leading" }}
           >
@@ -108,7 +108,7 @@ export function QuotaProgressBar(props: {
             <Text
               font={Math.max(7.5, valueFontSize * 0.85)}
               fontWeight="bold"
-              foregroundStyle="secondaryLabel"
+              foregroundStyle={WIDGET_THEME.muted}
               monospaced={true}
               lineLimit={1}
             >
@@ -131,7 +131,7 @@ export function QuotaProgressBar(props: {
             <Text
               font={titleFontSize}
               fontWeight="bold"
-              foregroundStyle="label"
+              foregroundStyle={WIDGET_THEME.text}
               lineLimit={1}
             >
               {item.name}
@@ -140,7 +140,7 @@ export function QuotaProgressBar(props: {
               <Text
                 font={countdownFontSize}
                 fontWeight="medium"
-                foregroundStyle="secondaryLabel"
+                foregroundStyle={WIDGET_THEME.muted}
                 lineLimit={1}
               >
                 {localize(`⏱️ ${countdownText}`)}
@@ -154,7 +154,7 @@ export function QuotaProgressBar(props: {
             <Text
               font={compact ? Math.max(8, valueFontSize * 0.88) : Math.max(9.5, valueFontSize * 0.88)}
               fontWeight="bold"
-              foregroundStyle="secondaryLabel"
+              foregroundStyle={WIDGET_THEME.muted}
               monospaced={true}
               lineLimit={1}
             >

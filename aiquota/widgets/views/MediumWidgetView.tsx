@@ -1,10 +1,11 @@
+import { WidgetDivider } from "../components/WidgetDivider"
+import { WIDGET_THEME, widgetRefreshColor, widgetStatusColor } from "../widget_theme"
 import { localizeAccountName } from "../../utils/providers_catalog"
 import { localize } from "../../utils/localization"
 import { widgetBarStyle } from "../../utils/widget_progress_style"
 import {
   Button,
   Capsule,
-  Divider,
   HStack,
   Image,
   Spacer,
@@ -19,7 +20,6 @@ import { WidgetMetricBody } from "../components/WidgetMetricBody"
 import { getWidgetMetricLayout } from "../metric_data"
 import { WidgetQuotaStatusDot } from "../components/WidgetQuotaStatusDot"
 import type { WidgetAccountData } from "../types"
-import { getQuotaStatusColor } from "../utils"
 
 export function MediumAccountCard(props: {
   account: WidgetAccountData
@@ -32,7 +32,7 @@ export function MediumAccountCard(props: {
 }) {
   const { account, lastUpdatedAt, heightMode = "normal", showUpdatedAt = false, adaptTransparent = false, standalone = false, preview = false } = props
   const isCompact = heightMode === "compact"
-  const statusColor = account.statusColor ?? getQuotaStatusColor(account.worstUsedPercentage)
+  const statusColor = widgetStatusColor(account.statusColor, account.worstUsedPercentage)
   const quotaCount = account.quotas.length
   const metricLayout = getWidgetMetricLayout(account)
   const layout = standalone || metricLayout.currencyMetrics ? metricLayout : undefined
@@ -42,7 +42,7 @@ export function MediumAccountCard(props: {
       ? `更新于 ${lastUpdatedAt}`
       : "")
   const refreshing = account.updateStatusText === "正在刷新..."
-  const refreshColor = refreshing ? "systemBlue" : account.isUpdateWarning ? "systemOrange" : "secondaryLabel"
+  const refreshColor = widgetRefreshColor(refreshing, account.isUpdateWarning)
 
   // 根据不同容器高度自适应调整进度条高度与字号
   const barHeight = isCompact
@@ -90,7 +90,7 @@ export function MediumAccountCard(props: {
       >
         {/* 顶部标题栏：供应商名称、重置预测、套餐、重置卡、更新时间与健康状态 */}
         <HStack alignment="center" spacing={4} frame={{ maxWidth: "infinity" }}>
-          <Text font={isCompact ? 13 : 15} fontWeight="heavy" lineLimit={1} minScaleFactor={standalone ? 0.75 : undefined}>
+          <Text font={isCompact ? 13 : 15} fontWeight="heavy" foregroundStyle={WIDGET_THEME.text} lineLimit={1} minScaleFactor={standalone ? 0.75 : undefined}>
             {localizeAccountName(account.provider, account.displayName)}
           </Text>
 
@@ -98,9 +98,9 @@ export function MediumAccountCard(props: {
             <Text
               font={isCompact ? 7 : 7.5}
               fontWeight="bold"
-              foregroundStyle="secondaryLabel"
+              foregroundStyle={WIDGET_THEME.muted}
               padding={{ horizontal: 3.5, vertical: 0.8 }}
-              background={<Capsule fill="quaternarySystemFill" />}
+              background={<Capsule fill={WIDGET_THEME.chip} />}
               lineLimit={1}
             >
               {localize(account.planName)}
@@ -135,7 +135,7 @@ export function MediumAccountCard(props: {
           />
         </HStack>
 
-        {!hasPrimary ? <Divider /> : null}
+        {!hasPrimary ? <WidgetDivider /> : null}
 
         {/* 核心数据呈现 */}
         {layout ? (
@@ -184,11 +184,11 @@ export function MediumWidgetView(props: {
         <Image
           systemName="chart.bar.doc.horizontal.fill"
           font={22}
-          foregroundStyle="accentColor"
+          foregroundStyle={WIDGET_THEME.accent}
         />
-        <Text font="headline" fontWeight="bold">
+        <Text font="headline" fontWeight="bold" foregroundStyle={WIDGET_THEME.text}>
           {localize("AI Quota")}</Text>
-        <Text font="subheadline" foregroundStyle="secondaryLabel">
+        <Text font="subheadline" foregroundStyle={WIDGET_THEME.muted}>
           {localize("暂未配置监控账号，请打开应用添加供应商")}</Text>
       </VStack>
     )

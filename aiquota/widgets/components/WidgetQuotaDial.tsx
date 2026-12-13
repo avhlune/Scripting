@@ -1,7 +1,6 @@
+import { WIDGET_THEME, widgetRemainingColor } from "../widget_theme"
 import { GeometryReader, PathShape, Text, VStack, ZStack } from "scripting"
 import type { Path2D, Size } from "scripting"
-import { remainingQuotaColor } from "../../utils/theme"
-import { getProgressBarTrackColor } from "../utils"
 import { WidgetProgressNumber } from "./WidgetProgressNumber"
 
 const opening = 2 * Math.PI / 3
@@ -22,7 +21,7 @@ function drawDial(path: Path2D, { width }: Size, thickness: number, fraction: nu
 
 export function WidgetQuotaDial({ percent, value, title }: { percent: number; value: string; title: string }) {
   const ratio = Math.max(0, Math.min(1, percent / 100))
-  const color = remainingQuotaColor(percent)
+  const color = widgetRemainingColor(percent)
   return (
     <GeometryReader frame={{ minHeight: 56, maxWidth: "infinity", maxHeight: "infinity" }}>
       {({ size }) => {
@@ -34,15 +33,15 @@ export function WidgetQuotaDial({ percent, value, title }: { percent: number; va
           <ZStack frame={{ width: diameter, height }}
             padding={{ horizontal: Math.max(0, (size.width - diameter) / 2), vertical: Math.max(0, (size.height - height) / 2) }}>
             <PathShape draw={(path, shapeSize) => drawDial(path, shapeSize, thickness, 1)}
-              stroke={{ shapeStyle: getProgressBarTrackColor(), strokeStyle }} accessibilityHidden={true} />
+              stroke={{ shapeStyle: WIDGET_THEME.track, strokeStyle }} accessibilityHidden={true} />
             {ratio > 0 ? (
               <PathShape draw={(path, shapeSize) => drawDial(path, shapeSize, thickness, ratio)}
                 stroke={{ shapeStyle: color, strokeStyle }} accessibilityHidden={true} />
             ) : null}
             <VStack spacing={0} frame={{ width: diameter * 0.68 }} offset={{ x: 0, y: diameter * 0.05 }}>
-              <WidgetProgressNumber value={value} color="label" font={Math.min(42, diameter * 0.36)} />
+              <WidgetProgressNumber value={value} color={color} font={Math.min(42, diameter * 0.36)} />
               <Text font={Math.max(8, Math.min(11, diameter * 0.10))} fontWeight="medium"
-                foregroundStyle="secondaryLabel" multilineTextAlignment="center" lineLimit={2} minScaleFactor={0.72}>
+                foregroundStyle={WIDGET_THEME.muted} multilineTextAlignment="center" lineLimit={2} minScaleFactor={0.72}>
                 {title}
               </Text>
             </VStack>
