@@ -235,6 +235,7 @@ export function buildWidgetAccountData(
     widgetOrder: acc.widgetOrder,
     updateStatusText: isRefreshing ? "正在刷新..." : statusInfo.text,
     isUpdateWarning: !isRefreshing && statusInfo.isWarning,
+    collectedAt: snapshot?.collectedAt,
   }
 }
 
@@ -359,6 +360,7 @@ function mergeSingleQuotaAccounts(
         widgetOrder: a1.widgetOrder,
         updateStatusText,
         isUpdateWarning,
+        collectedAt: [a1.collectedAt, a2?.collectedAt].filter(Boolean).sort().pop(),
       }
       batches.push(batchItem)
     }

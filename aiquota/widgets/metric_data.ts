@@ -1,6 +1,6 @@
-import type { QuotaWindow } from "../models/types"
+import type { QuotaWindow, WalletBalance } from "../models/types"
 import { localize } from "../utils/localization"
-import { formatAmountNumber, formatMoney, formatRelativeCountdown, formatWalletAmount } from "../utils/quota_formatting"
+import { formatAmountNumber, formatMoney, formatRelativeCountdown } from "../utils/quota_formatting"
 import type { WidgetAccountData, WidgetMetric, WidgetMetricDetail } from "./types"
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value)
@@ -13,6 +13,28 @@ function isCurrencyMetric(metric: WidgetMetric): metric is WidgetCurrencyMetric 
 
 function currencyLabel(currency: string) {
   return currency.trim().toUpperCase() || "USD"
+}
+
+/** 小组件统一 1 位小数（App 看板仍用 utils/quota_formatting 的完整精度） */
+export function formatWidgetAmount(value: number): string {
+  return formatAmountNumber(Math.round(value * 10) / 10, 1)
+}
+
+/** 小组件金额：1 位小数（$366.7、¥12.3）；0 < |x| < 0.05 时保留原精度，避免显示成 $0 */
+export function formatWidgetMoney(amount: number, currency: string): string {
+  if (!Number.isFinite(amount)) return formatMoney(0, currency)
+  if (amount !== 0 && Math.abs(amount) < 0.05) return formatMoney(amount, currency)
+  const code = currencyLabel(currency)
+  const sign = amount < 0 ? "-" : ""
+  const num = formatWidgetAmount(Math.abs(amount))
+  const symbol = code === "USD" ? "$" : code === "CNY" ? "¥" : code === "EUR" ? "€" : ""
+  return symbol ? `${sign}${symbol}${num}` : `${sign}${num} ${code}`
+}
+
+function formatWidgetWalletAmount(amount: number, wallet: WalletBalance): string {
+  return wallet.isMonetary
+    ? formatWidgetMoney(amount, wallet.currency)
+    : `${formatWidgetAmount(amount)} ${localize(wallet.currency)}`
 }
 
 export function buildWidgetMetric(
@@ -33,23 +55,23 @@ export function buildWidgetMetric(
   if (wallet && isFiniteNumber(wallet.total)) {
     const details: WidgetMetricDetail[] = []
     if (isFiniteNumber(wallet.toppedUp)) {
-      details.push({ label: localize("充值"), value: formatWalletAmount(wallet.toppedUp, wallet) })
+      details.push({ label: localize("充值"), value: formatWidgetWalletAmount(wallet.toppedUp, wallet) })
     }
     if (isFiniteNumber(wallet.granted)) {
-      details.push({ label: localize("赠金"), value: formatWalletAmount(wallet.granted, wallet) })
+      details.push({ label: localize("赠金"), value: formatWidgetWalletAmount(wallet.granted, wallet) })
     }
     return {
       ...common,
       kind: "balance",
       title: unit === "Credits" ? localize("Credits余额") : title,
-      value: formatWalletAmount(wallet.total, wallet),
+      value: formatWidgetWalletAmount(wallet.total, wallet),
       currency: wallet.isMonetary ? currencyLabel(wallet.currency) : undefined,
       details,
     }
   }
   if (isFiniteNumber(spentAmount)) {
     const currency = currencyLabel(unit ?? "USD")
-    return { ...common, kind: "spend", title, currency, value: formatMoney(spentAmount, currency) }
+    return { ...common, kind: "spend", title, currency, value: formatWidgetMoney(spentAmount, currency) }
   }
   if (window.isUnlimited) {
     return { ...common, kind: "unlimited", title, value: localize("无限额") }
@@ -83,7 +105,7 @@ export function buildWidgetMetric(
       value: `${rounded}%`,
       percent,
       count: total !== undefined && isFiniteNumber(remaining) && unit !== "%" && (Boolean(unit) || total !== 100)
-        ? `${formatAmountNumber(remaining)} / ${formatAmountNumber(total)}${displayUnit ? ` ${displayUnit}` : ""}`
+        ? `${formatWidgetAmount(remaining)} / ${formatWidgetAmount(total)}${displayUnit ? ` ${displayUnit}` : ""}`
         : undefined,
     }
   }
@@ -92,7 +114,7 @@ export function buildWidgetMetric(
       ...common,
       kind: unit === "Credits" ? "balance" : "count",
       title,
-      value: `${formatAmountNumber(remaining)}${displayUnit ? ` ${displayUnit}` : ""}`,
+      value: `${formatWidgetAmount(remaining)}${displayUnit ? ` ${displayUnit}` : ""}`,
     }
   }
   return { ...common, kind: "unavailable", title, value: localize("暂无配额数据") }

@@ -1,10 +1,9 @@
 import { WidgetDivider } from "../components/WidgetDivider"
-import { WIDGET_THEME, widgetRefreshColor, widgetStatusColor } from "../widget_theme"
+import { WIDGET_THEME, widgetStatusColor } from "../widget_theme"
 import { localizeAccountName } from "../../utils/providers_catalog"
 import { localize } from "../../utils/localization"
 import { widgetBarStyle } from "../../utils/widget_progress_style"
 import {
-  Button,
   Capsule,
   HStack,
   Image,
@@ -13,7 +12,8 @@ import {
   VStack,
   ZStack,
 } from "scripting"
-import { RefreshAIDashboardAllIntent } from "../../app_intents"
+import { WidgetRefreshButton } from "../components/WidgetRefreshButton"
+import { WidgetUpdatedFooter } from "../components/WidgetUpdatedFooter"
 import { ProviderIconView } from "../../components/ProviderIconView"
 import { MultiQuotaAdaptiveList } from "../components/MultiQuotaAdaptiveList"
 import { WidgetMetricBody } from "../components/WidgetMetricBody"
@@ -25,24 +25,22 @@ export function MediumAccountCard(props: {
   account: WidgetAccountData
   lastUpdatedAt?: string
   heightMode?: "normal" | "compact"
+  /** 右上角显示 magpie 同款刷新钮（多卡拼接时只给第一张） */
   showUpdatedAt?: boolean
+  /** 右下角更新时间：多卡拼接时只给最后一张，并传入全部账号用于汇总告警 */
+  showFooter?: boolean
+  footerAccounts?: WidgetAccountData[]
   adaptTransparent?: boolean
   preview?: boolean
   standalone?: boolean
 }) {
-  const { account, lastUpdatedAt, heightMode = "normal", showUpdatedAt = false, adaptTransparent = false, standalone = false, preview = false } = props
+  const { account, lastUpdatedAt, heightMode = "normal", showUpdatedAt = false, showFooter = false, footerAccounts, adaptTransparent = false, standalone = false, preview = false } = props
   const isCompact = heightMode === "compact"
   const statusColor = widgetStatusColor(account.statusColor, account.worstUsedPercentage)
   const quotaCount = account.quotas.length
   const metricLayout = getWidgetMetricLayout(account)
   const layout = standalone || metricLayout.currencyMetrics ? metricLayout : undefined
   const hasPrimary = Boolean(layout?.primary || layout?.currencyMetrics)
-  const statusText = account.updateStatusText ||
-    ((!layout || layout.metrics.some(({ kind }) => kind !== "unavailable")) && lastUpdatedAt
-      ? `更新于 ${lastUpdatedAt}`
-      : "")
-  const refreshing = account.updateStatusText === "正在刷新..."
-  const refreshColor = widgetRefreshColor(refreshing, account.isUpdateWarning)
 
   // 根据不同容器高度自适应调整进度条高度与字号
   const barHeight = isCompact
@@ -109,22 +107,6 @@ export function MediumAccountCard(props: {
 
           <Spacer />
 
-          {/* 小组件更新时间与桌面一键刷新 */}
-          {!preview && showUpdatedAt && (statusText || standalone) ? (
-            <Button intent={RefreshAIDashboardAllIntent(undefined)} buttonStyle="plain" accessibilityLabel={localize("刷新")}>
-              <HStack alignment="center" spacing={3}>
-                {statusText ? (
-                  <Text font={isCompact ? 7 : 8} foregroundStyle={refreshColor} lineLimit={1}
-                    minScaleFactor={standalone ? 0.75 : undefined}>
-                    {localize(statusText)}
-                  </Text>
-                ) : null}
-                <Image systemName="arrow.triangle.2.circlepath" font={isCompact ? 7 : standalone ? 10 : 8}
-                  foregroundStyle={refreshColor} />
-              </HStack>
-            </Button>
-          ) : null}
-
           <WidgetQuotaStatusDot
             usedPercentage={account.worstUsedPercentage}
             overallStatus={account.overallStatus}
@@ -133,6 +115,9 @@ export function MediumAccountCard(props: {
             isCompact={isCompact}
             baseSize={isCompact ? 5 : 5.5}
           />
+
+          {/* 桌面一键刷新：magpie 同款圆形钮，固定右上角 */}
+          {!preview && showUpdatedAt ? <WidgetRefreshButton /> : null}
         </HStack>
 
         {!hasPrimary ? <WidgetDivider /> : null}
@@ -160,6 +145,10 @@ export function MediumAccountCard(props: {
             />
           </VStack>
         )}
+
+        {showFooter ? (
+          <WidgetUpdatedFooter accounts={footerAccounts ?? [account]} />
+        ) : null}
       </VStack>
     </ZStack>
   )
@@ -202,6 +191,7 @@ export function MediumWidgetView(props: {
       standalone={true}
       preview={preview}
       showUpdatedAt={true}
+      showFooter={true}
       adaptTransparent={adaptTransparent}
     />
   )

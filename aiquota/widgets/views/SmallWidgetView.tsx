@@ -1,7 +1,6 @@
-import { WIDGET_THEME, widgetRefreshColor } from "../widget_theme"
+import { WIDGET_THEME } from "../widget_theme"
 import { localize } from "../../utils/localization"
 import {
-  Button,
   HStack,
   Image,
   Spacer,
@@ -9,9 +8,10 @@ import {
   VStack,
   ZStack,
 } from "scripting"
-import { RefreshAIDashboardAllIntent } from "../../app_intents"
 import { ProviderIconView } from "../../components/ProviderIconView"
 import { WidgetHeader } from "../components/WidgetHeader"
+import { WidgetRefreshButton } from "../components/WidgetRefreshButton"
+import { WidgetUpdatedFooter } from "../components/WidgetUpdatedFooter"
 import { WidgetMetricBody } from "../components/WidgetMetricBody"
 import { getWidgetMetricLayout } from "../metric_data"
 import type { WidgetAccountData } from "../types"
@@ -47,40 +47,7 @@ export function SmallWidgetView(props: {
   }
 
   const layout = getWidgetMetricLayout(account)
-  const hasData = layout.metrics.some(({ kind }) => kind !== "unavailable")
-  const statusText = account.updateStatusText || (hasData && lastUpdatedAt ? `更新于 ${lastUpdatedAt}` : "")
-  const useSummary = Boolean(layout.primary)
-  const refreshing = account.updateStatusText === "正在刷新..."
-  const refreshColor = widgetRefreshColor(refreshing, account.isUpdateWarning)
-  const statusLabel = statusText ? localize(statusText) : ""
-  const refreshLabel = localize("刷新")
-  const showStatus = Boolean(statusLabel) && (!useSummary || refreshing || account.isUpdateWarning)
   const useDial = layout.primary?.kind === "quota" && (account.progressStyle ?? "auto") === "auto"
-  const showStatusAboveBody = useDial || layout.supplemental.length > 0
-  const statusRow = !preview && (showStatus || !useSummary) ? (
-    <HStack alignment="center" spacing={4} frame={{ maxWidth: "infinity" }}>
-      <Spacer minLength={0} />
-      {useSummary ? (
-        showStatus ? (
-          <Text font={8} foregroundStyle={refreshColor} lineLimit={1} minScaleFactor={0.75}>
-            {statusLabel}
-          </Text>
-        ) : null
-      ) : (
-        <Button intent={RefreshAIDashboardAllIntent(undefined)} buttonStyle="plain" accessibilityLabel={refreshLabel}>
-          <HStack alignment="center" spacing={3}>
-            {statusLabel ? (
-              <Text font={8} foregroundStyle={refreshColor} lineLimit={1} minScaleFactor={0.75}>
-                {statusLabel}
-              </Text>
-            ) : null}
-            <Image systemName="arrow.triangle.2.circlepath" font={9} foregroundStyle={refreshColor} />
-          </HStack>
-        </Button>
-      )}
-    </HStack>
-  ) : null
-
   return (
     <ZStack
       alignment="center"
@@ -116,20 +83,14 @@ export function SmallWidgetView(props: {
           size="small"
           showCountdown={false}
           adaptTransparent={adaptTransparent}
-          trailing={useSummary && !preview ? (
-            <Button intent={RefreshAIDashboardAllIntent(undefined)} buttonStyle="plain"
-              accessibilityLabel={statusLabel ? `${refreshLabel}, ${statusLabel}` : refreshLabel}>
-              <Image systemName="arrow.triangle.2.circlepath" font={10} foregroundStyle={refreshColor} />
-            </Button>
-          ) : undefined}
+          trailing={preview ? undefined : <WidgetRefreshButton />}
         />
 
-        {showStatusAboveBody ? statusRow : null}
         <VStack alignment="leading" frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "leading" }}>
           <WidgetMetricBody layout={layout} compact={true} progressStyle={account.progressStyle} />
         </VStack>
 
-        {!showStatusAboveBody ? statusRow : null}
+        <WidgetUpdatedFooter accounts={[account]} />
       </VStack>
     </ZStack>
   )

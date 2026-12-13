@@ -61,6 +61,8 @@ export function ExtraLargeWidgetView(props: {
           lastUpdatedAt={data.lastUpdatedAt}
           heightMode="normal"
           showUpdatedAt={true}
+          showFooter={true}
+          footerAccounts={[accounts[0]]}
           adaptTransparent={adaptTransparent}
           preview={preview}
         />
@@ -89,6 +91,9 @@ export function ExtraLargeWidgetView(props: {
           account={accounts[1]}
           heightMode="normal"
           showUpdatedAt={false}
+          lastUpdatedAt={data.lastUpdatedAt}
+          showFooter={true}
+          footerAccounts={[accounts[0], accounts[1]]}
           adaptTransparent={adaptTransparent}
           preview={preview}
         />
@@ -125,6 +130,9 @@ export function ExtraLargeWidgetView(props: {
         account={accounts[2]}
         heightMode="normal"
         showUpdatedAt={false}
+        lastUpdatedAt={data.lastUpdatedAt}
+        showFooter={true}
+        footerAccounts={[accounts[0], accounts[1], accounts[2]]}
         adaptTransparent={adaptTransparent}
         preview={preview}
       />

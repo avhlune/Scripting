@@ -55,6 +55,8 @@ export type WidgetAccountData = {
   widgetOrder?: number
   updateStatusText?: string
   isUpdateWarning?: boolean
+  /** 快照采集时间（ISO），小组件右下角显示 HH:MM */
+  collectedAt?: string
 }
 
 export type WidgetViewData = {

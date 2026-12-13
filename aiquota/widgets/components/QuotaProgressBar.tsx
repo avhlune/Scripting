@@ -8,6 +8,7 @@ import {
 } from "scripting"
 import type { WidgetQuotaItem } from "../types"
 import { formatWidgetCountdown } from "../utils"
+import { formatWidgetAmount } from "../metric_data"
 import type { WidgetBarStyle } from "../../utils/widget_progress_style"
 import { WidgetProgressNumber } from "./WidgetProgressNumber"
 import { WidgetProgressTrack } from "./WidgetProgressTrack"
@@ -61,8 +62,8 @@ export function QuotaProgressBar(props: {
 
   const countStr = hasCount
     ? item.totalCount !== undefined
-      ? `${item.remainingCount}/${item.totalCount}${compact ? "" : ` ${localize(item.unit || "积分")}`}`
-      : `${item.remainingCount} ${localize(item.unit || "积分")}`.trim()
+      ? `${formatWidgetAmount(item.remainingCount!)}/${formatWidgetAmount(item.totalCount)}${compact ? "" : ` ${localize(item.unit || "积分")}`}`
+      : `${formatWidgetAmount(item.remainingCount!)} ${localize(item.unit || "积分")}`.trim()
     : null
 
   if (metric.kind !== "quota") {
@@ -112,7 +113,7 @@ export function QuotaProgressBar(props: {
               monospaced={true}
               lineLimit={1}
             >
-              {item.remainingCount ?? ""}
+              {item.remainingCount !== undefined ? formatWidgetAmount(item.remainingCount) : ""}
             </Text>
           ) : null}
           {number}

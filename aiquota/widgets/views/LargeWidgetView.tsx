@@ -62,6 +62,8 @@ export function LargeWidgetView(props: {
           lastUpdatedAt={data.lastUpdatedAt}
           heightMode="normal"
           showUpdatedAt={true}
+          showFooter={true}
+          footerAccounts={[accounts[0]]}
           adaptTransparent={adaptTransparent}
           preview={preview}
         />
@@ -90,6 +92,9 @@ export function LargeWidgetView(props: {
         account={accounts[1]}
         heightMode="normal"
         showUpdatedAt={false}
+        lastUpdatedAt={data.lastUpdatedAt}
+        showFooter={true}
+        footerAccounts={[accounts[0], accounts[1]]}
         adaptTransparent={adaptTransparent}
         preview={preview}
       />
