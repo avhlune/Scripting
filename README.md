@@ -18,6 +18,12 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/magpie.scripting
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/mijia.scripting
 
+## AI Quota
+
+Codex、Kiro、阿里百炼 Token Plan、New API、sub2api 额度看板（裁剪自 BlackCCCat 的 AI Dashboard v2.3.6，MIT），设备码登录 + 系统浏览器授权。
+
+https://raw.githubusercontent.com/avhlune/Scripting/main/dist/aiquota.scripting
+
 ## 天气日程
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/wxcal.scripting

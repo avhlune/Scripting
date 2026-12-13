@@ -1,0 +1,208 @@
+import { localizeAccountName } from "../../utils/providers_catalog"
+import { localize } from "../../utils/localization"
+import { widgetBarStyle } from "../../utils/widget_progress_style"
+import {
+  Button,
+  Capsule,
+  Divider,
+  HStack,
+  Image,
+  Spacer,
+  Text,
+  VStack,
+  ZStack,
+} from "scripting"
+import { RefreshAIDashboardAllIntent } from "../../app_intents"
+import { ProviderIconView } from "../../components/ProviderIconView"
+import { MultiQuotaAdaptiveList } from "../components/MultiQuotaAdaptiveList"
+import { WidgetMetricBody } from "../components/WidgetMetricBody"
+import { getWidgetMetricLayout } from "../metric_data"
+import { WidgetQuotaStatusDot } from "../components/WidgetQuotaStatusDot"
+import type { WidgetAccountData } from "../types"
+import { getQuotaStatusColor } from "../utils"
+
+export function MediumAccountCard(props: {
+  account: WidgetAccountData
+  lastUpdatedAt?: string
+  heightMode?: "normal" | "compact"
+  showUpdatedAt?: boolean
+  adaptTransparent?: boolean
+  preview?: boolean
+  standalone?: boolean
+}) {
+  const { account, lastUpdatedAt, heightMode = "normal", showUpdatedAt = false, adaptTransparent = false, standalone = false, preview = false } = props
+  const isCompact = heightMode === "compact"
+  const statusColor = account.statusColor ?? getQuotaStatusColor(account.worstUsedPercentage)
+  const quotaCount = account.quotas.length
+  const metricLayout = getWidgetMetricLayout(account)
+  const layout = standalone || metricLayout.currencyMetrics ? metricLayout : undefined
+  const hasPrimary = Boolean(layout?.primary || layout?.currencyMetrics)
+  const statusText = account.updateStatusText ||
+    ((!layout || layout.metrics.some(({ kind }) => kind !== "unavailable")) && lastUpdatedAt
+      ? `更新于 ${lastUpdatedAt}`
+      : "")
+  const refreshing = account.updateStatusText === "正在刷新..."
+  const refreshColor = refreshing ? "systemBlue" : account.isUpdateWarning ? "systemOrange" : "secondaryLabel"
+
+  // 根据不同容器高度自适应调整进度条高度与字号
+  const barHeight = isCompact
+    ? quotaCount <= 3 ? 6.5 : quotaCount === 4 ? 5.5 : 4.5
+    : quotaCount <= 3 ? 10 : quotaCount === 4 ? 7.5 : 5.5
+
+  const titleFont = isCompact
+    ? quotaCount <= 3 ? 11.5 : quotaCount === 4 ? 10 : 8.5
+    : quotaCount <= 3 ? 14.5 : quotaCount === 4 ? 11.5 : 9.5
+
+  const valueFont = titleFont
+  const watermarkSize = isCompact ? 95 : 145
+
+  return (
+    <ZStack
+      alignment="center"
+      frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+      padding={
+        isCompact
+          ? { top: 6, leading: 11, bottom: 6, trailing: 11 }
+          : { top: 9, leading: 13, bottom: 9, trailing: 13 }
+      }
+      widgetURL={preview ? undefined : `aiquota://account/${account.id}`}
+    >
+      {/* 背景大水印 (尺寸自适应，透明度 0.48) */}
+      <HStack
+        alignment="bottom"
+        frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+      >
+        <Spacer />
+        <ProviderIconView
+          provider={account.provider}
+          size={watermarkSize}
+          rawEmblemOnly={true}
+          dimmed={true}
+          opacity={0.48}
+        />
+      </HStack>
+
+      {/* 前景内容：单卡通栏垂直排布，进度条宽度适应卡片全宽 */}
+      <VStack
+        alignment="leading"
+        spacing={isCompact ? 3 : quotaCount <= 3 ? 5 : 4}
+        frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "leading" }}
+      >
+        {/* 顶部标题栏：供应商名称、重置预测、套餐、重置卡、更新时间与健康状态 */}
+        <HStack alignment="center" spacing={4} frame={{ maxWidth: "infinity" }}>
+          <Text font={isCompact ? 13 : 15} fontWeight="heavy" lineLimit={1} minScaleFactor={standalone ? 0.75 : undefined}>
+            {localizeAccountName(account.provider, account.displayName)}
+          </Text>
+
+          {account.planName ? (
+            <Text
+              font={isCompact ? 7 : 7.5}
+              fontWeight="bold"
+              foregroundStyle="secondaryLabel"
+              padding={{ horizontal: 3.5, vertical: 0.8 }}
+              background={<Capsule fill="quaternarySystemFill" />}
+              lineLimit={1}
+            >
+              {localize(account.planName)}
+            </Text>
+          ) : null}
+
+          <Spacer />
+
+          {/* 小组件更新时间与桌面一键刷新 */}
+          {!preview && showUpdatedAt && (statusText || standalone) ? (
+            <Button intent={RefreshAIDashboardAllIntent(undefined)} buttonStyle="plain" accessibilityLabel={localize("刷新")}>
+              <HStack alignment="center" spacing={3}>
+                {statusText ? (
+                  <Text font={isCompact ? 7 : 8} foregroundStyle={refreshColor} lineLimit={1}
+                    minScaleFactor={standalone ? 0.75 : undefined}>
+                    {localize(statusText)}
+                  </Text>
+                ) : null}
+                <Image systemName="arrow.triangle.2.circlepath" font={isCompact ? 7 : standalone ? 10 : 8}
+                  foregroundStyle={refreshColor} />
+              </HStack>
+            </Button>
+          ) : null}
+
+          <WidgetQuotaStatusDot
+            usedPercentage={account.worstUsedPercentage}
+            overallStatus={account.overallStatus}
+            statusColor={statusColor}
+            adaptTransparent={adaptTransparent}
+            isCompact={isCompact}
+            baseSize={isCompact ? 5 : 5.5}
+          />
+        </HStack>
+
+        {!hasPrimary ? <Divider /> : null}
+
+        {/* 核心数据呈现 */}
+        {layout ? (
+          <VStack alignment="leading" frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: hasPrimary ? "leading" : "topLeading" }}>
+            <WidgetMetricBody layout={layout} compact={false} progressStyle={account.progressStyle} />
+          </VStack>
+        ) : (
+          <VStack
+            alignment="leading"
+            spacing={isCompact ? 2.5 : quotaCount <= 3 ? 3.5 : 2.5}
+            frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+          >
+            <MultiQuotaAdaptiveList
+              quotas={account.quotas.slice(0, 5)}
+              style={widgetBarStyle(account.progressStyle)}
+              compact={isCompact || quotaCount >= 4}
+              forceInline={false}
+              showCountdown={true}
+              barHeight={barHeight}
+              titleFont={titleFont}
+              valueFont={valueFont}
+            />
+          </VStack>
+        )}
+      </VStack>
+    </ZStack>
+  )
+}
+
+export function MediumWidgetView(props: {
+  accounts: WidgetAccountData[]
+  lastUpdatedAt?: string
+  adaptTransparent?: boolean
+  preview?: boolean
+}) {
+  const { accounts, lastUpdatedAt, adaptTransparent, preview } = props
+
+  if (!accounts || accounts.length === 0) {
+    return (
+      <VStack
+        alignment="leading"
+        spacing={8}
+        padding={16}
+        frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+      >
+        <Image
+          systemName="chart.bar.doc.horizontal.fill"
+          font={22}
+          foregroundStyle="accentColor"
+        />
+        <Text font="headline" fontWeight="bold">
+          {localize("AI Quota")}</Text>
+        <Text font="subheadline" foregroundStyle="secondaryLabel">
+          {localize("暂未配置监控账号，请打开应用添加供应商")}</Text>
+      </VStack>
+    )
+  }
+
+  return (
+    <MediumAccountCard
+      account={accounts[0]}
+      lastUpdatedAt={lastUpdatedAt}
+      heightMode="normal"
+      standalone={true}
+      preview={preview}
+      showUpdatedAt={true}
+      adaptTransparent={adaptTransparent}
+    />
+  )
+}

@@ -1,0 +1,32 @@
+{
+  "remoteDefinitionId": null,
+  "intentInputTypes": [],
+  "version": "1.0.0",
+  "description": "AI 订阅额度看板（精简版）：Codex、Kiro、阿里百炼 Token Plan、New API、sub2api，设备码登录 + 系统浏览器授权",
+  "iconImage": null,
+  "icon": "chart.bar.doc.horizontal.fill",
+  "runInApp": true,
+  "localizedDescriptions": {
+    "en": "Quota dashboard for Codex, Kiro, Alibaba Bailian Token Plan, New API and sub2api (device-code login via system browser)",
+    "zh-Hant": "精簡版 AI 額度看板：Codex、Kiro、阿里百煉 Token Plan、New API、sub2api",
+    "zh": "精简版 AI 额度看板：Codex、Kiro、阿里百炼 Token Plan、New API、sub2api"
+  },
+  "color": "rgba(255, 149, 0, 1)",
+  "author": {
+    "email": null,
+    "homepage": "https://github.com/avhlune/Scripting",
+    "name": "avhlune"
+  },
+  "localizedNames": {
+    "zh-Hant": "AI Quota",
+    "en": "AI Quota",
+    "zh": "AI Quota"
+  },
+  "entry": "index.tsx",
+  "permissions": [
+    "fileSystem"
+  ],
+  "remoteResource": null,
+  "name": "AI Quota",
+  "contributors": []
+}

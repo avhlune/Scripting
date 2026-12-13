@@ -1,0 +1,258 @@
+// New API / sub2api 纯解析逻辑（不发请求，便于 node 单测）
+import type { QuotaWindow } from "../models/types"
+
+export class GatewayParseError extends Error {
+  readonly kind: "business" | "missingField" | "noData"
+  constructor(kind: GatewayParseError["kind"], message: string) {
+    super(message)
+    this.kind = kind
+  }
+}
+
+function num(v: unknown): number | undefined {
+  if (typeof v === "number" && Number.isFinite(v)) return v
+  if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v)
+  return undefined
+}
+
+export const DEFAULT_QUOTA_PER_UNIT = 500000
+export const DEFAULT_QUOTA_CURRENCY = "USD"
+
+export function parseQuotaPerUnit(raw?: string): number {
+  const n = raw ? Number(raw) : NaN
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_QUOTA_PER_UNIT
+}
+
+/** New API 用户模式 GET /api/user/self */
+export function parseNewAPIUserSelf(
+  json: Record<string, unknown>,
+  opts: { quotaPerUnit: number; currency: string; userID: string }
+): {
+  identity: string
+  group?: string
+  window: QuotaWindow
+} {
+  if (json.success === false) {
+    const msg = typeof json.message === "string" && json.message ? json.message : "success=false"
+    throw new GatewayParseError("business", `New API 返回业务错误：${msg}`)
+  }
+  const data = (json.data && typeof json.data === "object" ? json.data : json) as Record<string, unknown>
+  const quota = num(data.quota)
+  const used = num(data.used_quota)
+  const missing = [quota === undefined ? "quota" : "", used === undefined ? "used_quota" : ""].filter(Boolean)
+  if (missing.length) {
+    throw new GatewayParseError("missingField", `New API 响应字段缺失：${missing.join(", ")}`)
+  }
+  const remaining = (quota as number) / opts.quotaPerUnit
+  const usedAmt = (used as number) / opts.quotaPerUnit
+  const total = remaining + usedAmt
+  return {
+    identity: typeof data.username === "string" && data.username ? data.username : `User #${opts.userID}`,
+    group: typeof data.group === "string" ? data.group : undefined,
+    window: {
+      id: "newapi.user.quota",
+      name: "总额配额",
+      usedPercentage: total > 0 ? (usedAmt / total) * 100 : 0,
+      isExhausted: remaining <= 0,
+      exactCounts: { used: usedAmt, remaining, total },
+      unit: opts.currency,
+      resetSemantics: "nonResettingAllowance",
+    },
+  }
+}
+
+/**
+ * New API token 模式：subscription + usage（OpenAI 旧账单格式，total_usage 单位为美分）。
+ * usageResult = undefined 表示 usage 请求失败（已用未知），不能当作 0。
+ */
+export function parseNewAPITokenBilling(
+  sub: Record<string, unknown>,
+  usageResult: { ok: true; json: Record<string, unknown> } | { ok: false; error: string },
+  currency: string
+): { planName: string; windows: QuotaWindow[] } {
+  if (sub.success === false || (sub.error && typeof sub.error === "object")) {
+    const errObj = sub.error as Record<string, unknown> | undefined
+    const msg = (errObj && String(errObj.message ?? "")) || String(sub.message ?? "success=false")
+    throw new GatewayParseError("business", `New API 订阅接口返回错误：${msg}`)
+  }
+  const hardLimit = num(sub.hard_limit_usd ?? sub.system_hard_limit_usd ?? sub.soft_limit_usd)
+  if (hardLimit === undefined) {
+    throw new GatewayParseError("missingField", "New API 订阅响应缺少 hard_limit_usd 字段")
+  }
+  const planName =
+    sub.plan && typeof sub.plan === "object"
+      ? String((sub.plan as Record<string, unknown>).title ?? "API")
+      : "API"
+  const expiresAtNum = num(sub.access_until)
+  const expiresAt = expiresAtNum && expiresAtNum > 0
+    ? new Date(expiresAtNum >= 1e11 ? expiresAtNum : expiresAtNum * 1000).toISOString()
+    : undefined
+
+  let usedAmt: number | undefined
+  if (usageResult.ok) {
+    if (usageResult.json.success === false) {
+      throw new GatewayParseError("business", `New API 用量接口返回错误：${String(usageResult.json.message ?? "success=false")}`)
+    }
+    const cents = num(usageResult.json.total_usage)
+    if (cents === undefined) throw new GatewayParseError("missingField", "New API 用量响应缺少 total_usage 字段")
+    usedAmt = cents / 100
+  }
+
+  // New API 对无限额度令牌返回超大 hard_limit（如 100000000）；<=0 视为未配置额度
+  if (hardLimit <= 0) {
+    throw new GatewayParseError("noData", "New API 未返回正数额度上限（hard_limit_usd<=0），无法判断剩余额度")
+  }
+  if (hardLimit >= 100_000_000) {
+    return {
+      planName,
+      windows: [{
+        id: "newapi.token.unlimited",
+        name: "无限额度令牌",
+        isUnlimited: true,
+        unit: currency,
+        spentAmount: usedAmt,
+        expiresAt,
+        resetSemantics: "nonResettingAllowance",
+      }],
+    }
+  }
+  if (usedAmt === undefined) {
+    return {
+      planName,
+      windows: [{
+        id: "newapi.token.budget",
+        name: "总额配额（已用未知）",
+        exactCounts: { total: hardLimit },
+        unit: currency,
+        expiresAt,
+        resetSemantics: "nonResettingAllowance",
+      }],
+    }
+  }
+  const remaining = Math.max(hardLimit - usedAmt, 0)
+  return {
+    planName,
+    windows: [{
+      id: "newapi.token.budget",
+      name: "总额配额",
+      usedPercentage: Math.min((usedAmt / hardLimit) * 100, 100),
+      isExhausted: remaining <= 0,
+      exactCounts: { used: usedAmt, remaining, total: hardLimit },
+      unit: currency,
+      expiresAt,
+      resetSemantics: "nonResettingAllowance",
+    }],
+  }
+}
+
+/**
+ * sub2api GET /v1/usage（Wei-Shaw/sub2api backend/internal/handler/gateway_handler.go Usage）
+ * - mode=quota_limited：quota{limit,used,remaining,unit} + rate_limits[{window:5h|1d|7d,limit,used,remaining,reset_at}]
+ * - mode=unrestricted 订阅：planName + subscription{daily/weekly/monthly_usage_usd, *_limit_usd, expires_at}
+ * - mode=unrestricted 余额：planName=钱包余额 + balance
+ * - 错误：{type:"error", error:{type,message}}
+ */
+export function parseSub2APIUsage(json: Record<string, unknown>): {
+  planName: string
+  windows: QuotaWindow[]
+} {
+  if (json.type === "error" || (json.error && typeof json.error === "object")) {
+    const e = (json.error ?? {}) as Record<string, unknown>
+    throw new GatewayParseError("business", `sub2api 返回错误：${String(e.message ?? e.type ?? "unknown")}`)
+  }
+  if (json.isValid === false) {
+    throw new GatewayParseError("business", `sub2api 令牌不可用（status=${String(json.status ?? "unknown")}）`)
+  }
+  const unit = typeof json.unit === "string" && json.unit ? json.unit.toUpperCase() : "USD"
+  const mode = String(json.mode ?? "")
+  const windows: QuotaWindow[] = []
+  const expiresTop = typeof json.expires_at === "string" ? json.expires_at : undefined
+
+  if (mode === "quota_limited") {
+    const q = json.quota as Record<string, unknown> | undefined
+    if (q && typeof q === "object") {
+      const limit = num(q.limit)
+      const used = num(q.used)
+      if (limit === undefined || used === undefined) {
+        throw new GatewayParseError("missingField", "sub2api quota 缺少 limit/used 字段")
+      }
+      const remaining = num(q.remaining) ?? Math.max(0, limit - used)
+      windows.push({
+        id: "sub2api.quota",
+        name: "令牌总额度",
+        usedPercentage: limit > 0 ? Math.min((used / limit) * 100, 100) : 0,
+        isExhausted: remaining <= 0,
+        exactCounts: { used, remaining, total: limit },
+        unit: typeof q.unit === "string" ? q.unit.toUpperCase() : unit,
+        expiresAt: expiresTop,
+        resetSemantics: "nonResettingAllowance",
+      })
+    }
+    const rl = Array.isArray(json.rate_limits) ? (json.rate_limits as Record<string, unknown>[]) : []
+    for (const r of rl) {
+      const limit = num(r.limit)
+      const used = num(r.used)
+      if (limit === undefined || used === undefined || limit <= 0) continue
+      const w = String(r.window ?? "")
+      windows.push({
+        id: `sub2api.rate.${w}`,
+        name: w === "5h" ? "5 小时限额" : w === "1d" ? "每日限额" : w === "7d" ? "每周限额" : `${w} 限额`,
+        period: w === "5h" ? "fiveHour" : w === "7d" ? "weekly" : "other",
+        usedPercentage: Math.min((used / limit) * 100, 100),
+        isExhausted: used >= limit,
+        exactCounts: { used, remaining: num(r.remaining) ?? Math.max(0, limit - used), total: limit },
+        unit,
+        resetsAt: typeof r.reset_at === "string" ? r.reset_at : undefined,
+        resetSemantics: "resets",
+      })
+    }
+    if (windows.length === 0) throw new GatewayParseError("noData", "sub2api quota_limited 响应中没有可解析的额度")
+    return { planName: "限额令牌", windows }
+  }
+
+  if (mode === "unrestricted") {
+    const planName = typeof json.planName === "string" && json.planName ? json.planName : "sub2api"
+    const sub = json.subscription as Record<string, unknown> | undefined
+    if (sub && typeof sub === "object") {
+      const defs: [string, string, QuotaWindow["period"]][] = [
+        ["daily", "每日额度", "other"],
+        ["weekly", "每周额度", "weekly"],
+        ["monthly", "每月额度", "monthly"],
+      ]
+      for (const [k, name, period] of defs) {
+        const limit = num(sub[`${k}_limit_usd`])
+        const used = num(sub[`${k}_usage_usd`])
+        if (limit === undefined || limit <= 0) continue
+        if (used === undefined) throw new GatewayParseError("missingField", `sub2api subscription 缺少 ${k}_usage_usd 字段`)
+        windows.push({
+          id: `sub2api.sub.${k}`,
+          name,
+          period,
+          usedPercentage: Math.min((used / limit) * 100, 100),
+          isExhausted: used >= limit,
+          exactCounts: { used, remaining: Math.max(0, limit - used), total: limit },
+          unit,
+          expiresAt: typeof sub.expires_at === "string" ? sub.expires_at : undefined,
+          resetSemantics: "resets",
+        })
+      }
+      if (windows.length === 0) {
+        windows.push({ id: "sub2api.sub.unlimited", name: "订阅（无限额）", isUnlimited: true, unit })
+      }
+      return { planName, windows }
+    }
+    const balance = num(json.balance ?? json.remaining)
+    if (balance !== undefined) {
+      windows.push({
+        id: "sub2api.wallet",
+        name: "钱包余额",
+        unit,
+        wallet: { currency: unit, total: balance, isMonetary: ["USD", "CNY"].includes(unit) },
+      })
+      return { planName, windows }
+    }
+    throw new GatewayParseError("noData", "sub2api 未返回订阅用量明细或余额（subscription / balance 字段缺失）")
+  }
+
+  throw new GatewayParseError("missingField", `sub2api 响应 mode 字段未知（${mode || "缺失"}），无法解析`)
+}
