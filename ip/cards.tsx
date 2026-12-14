@@ -206,7 +206,7 @@ function SubCompactRow({ sub }: { sub: SubCardData }) {
       >
         {subRemainText(sub)}
       </Text>
-      <ProgressBar value={sub.pct} color={color} height={3} />
+      <ProgressBar value={Math.max(0, 100 - sub.pct)} color={color} height={3} />
       <Text
         font={8.5}
         fontWeight="bold"
@@ -216,7 +216,7 @@ function SubCompactRow({ sub }: { sub: SubCardData }) {
         minScaleFactor={0.8}
         frame={{ width: 24, alignment: "trailing" }}
       >
-        {`${Math.round(sub.pct)}%`}
+        {`${Math.round(Math.max(0, 100 - sub.pct))}%`}
       </Text>
       {right ? (
         <Text
@@ -621,7 +621,7 @@ export function IpCard({
             >
               {subRemain}
             </Text>
-            <ProgressBar value={sub.pct} color={subColor} height={4} />
+            <ProgressBar value={Math.max(0, 100 - subPct)} color={subColor} height={4} />
             <Text
               font={9}
               fontWeight="bold"
@@ -629,7 +629,7 @@ export function IpCard({
               monospacedDigit
               lineLimit={1}
             >
-              {`${Math.round(subPct)}%`}
+              {`${Math.round(Math.max(0, 100 - subPct))}%`}
             </Text>
             {subRight ? (
               <Text
