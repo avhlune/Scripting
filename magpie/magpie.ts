@@ -648,7 +648,7 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       subLabel2: "已用",
       subValue2: fmtInt(used),
       gain: gained,
-      footerLeft: `总积分 ${fmtInt(allRemain)} · ${enabledCount}/${count} 启用`,
+      footerLeft: `今日新增 +${fmtInt(gained)} · ${enabledCount}/${count} 启用`,
       updatedAt: new Date().toISOString(),
     }
     saveWbQuotaData(data)
