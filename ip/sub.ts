@@ -372,8 +372,3 @@ export async function refreshSubData(force = false): Promise<SubPair> {
   if (!force) markSubFetchedToday()
   return toPair(list)
 }
-  const slots = configuredSubSlots()
-  if (!slots.length) return { primary: null, secondary: null }
-  const list = await Promise.all(slots.map((s) => refreshSlotWithBudget(s, SUB_TOTAL_BUDGET_MS)))
-  return toPair(list)
-}
