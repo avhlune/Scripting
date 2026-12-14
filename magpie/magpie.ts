@@ -612,23 +612,37 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       }
     } catch {}
 
-    // 今日新增 = 当前开启账号总额度 - 昨天最后一次看到的总额度（签到在 0 点入账）
+    // 今日新增：base = 当天 0 点入账前的总额度基准；每次刷新用 当前总额度 - base 实时算，
+    // 跨天把 base 滚动到昨天最后一次看到的总额度，避免把昨天的尾款算进今天。
     let gained = 0
     try {
       const todayStr = dayKey(new Date())
-      const yestStr = dayKey(new Date(Date.now() - 86400000))
       const usersKey = enabledUsers.slice().sort().join(",")
       const raw = Keychain.contains(WB_GAIN_KEY) ? Keychain.get(WB_GAIN_KEY) || "" : ""
       const st: any = raw ? JSON.parse(raw) : null
-      if (st && st.date === todayStr && st.users === usersKey) {
-        gained = Number(st.gained) || 0
-      } else {
-        if (st && st.date === yestStr && st.users === usersKey) {
-          gained = Math.max(0, Math.round(total - (Number(st.limitSum) || 0)))
+      const curTotal = Math.round(total)
+      let base: number
+      if (st && st.users === usersKey) {
+        if (st.date === todayStr) {
+          base = st.base != null
+            ? Number(st.base) || 0
+            : (Number(st.limitSum) || 0) - (Number(st.gained) || 0)
+          gained = Math.max(0, curTotal - base)
+        } else {
+          base = Number(st.limitSum) || 0
+          gained = Math.max(0, curTotal - base)
         }
+      } else {
+        // 首次安装 / 启用账号组合变化：以当前额度为基准，新增从 0 起算
+        base = curTotal
+        gained = 0
+      }
+      const prevGained = Number(st?.gained) || 0
+      const prevLimit = Number(st?.limitSum) || 0
+      if (!st || st.date !== todayStr || st.users !== usersKey || gained !== prevGained || curTotal !== prevLimit) {
         Keychain.set(
           WB_GAIN_KEY,
-          JSON.stringify({ date: todayStr, users: usersKey, limitSum: total, gained }),
+          JSON.stringify({ date: todayStr, users: usersKey, limitSum: curTotal, base, gained }),
           { accessibility: "first_unlock_this_device" },
         )
       }
