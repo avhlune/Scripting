@@ -366,6 +366,13 @@ const WB_FILE_CACHE_PATH =
   FileManager.appGroupDocumentsDirectory + "/mgp_wbquota_cache.json"
 const QUOTAS_PATH = "/api/usage/quotas"
 
+// 「今日新增」基线：签到积分会加进账号总额度，用跨天的额度差值反推
+const WB_GAIN_KEY = "dashboard_kit_wb_gain_base_v1"
+function dayKey(d: Date): string {
+  const p = (x: number) => String(x).padStart(2, "0")
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
 const WB_KEYCHAIN_KEY = "mgp_wbquota_data"
 
 /**
@@ -561,6 +568,7 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
     let count = 0
     let enabledCount = 0
     let allRemain = 0   // 全部账号的剩余，给底栏「总积分」
+    const enabledUsers: string[] = []
     for (const a of accts) {
       const wins = Array.isArray(a?.windows) ? a.windows : []
       const w =
@@ -578,6 +586,7 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       const isOn = enabledMap.get(String(a?.user || "")) !== false
       if (!isOn) continue
       enabledCount += 1
+      enabledUsers.push(String(a?.user || ""))
       total += limit
       used += amount
       remain += left
@@ -603,6 +612,27 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       }
     } catch {}
 
+    // 今日新增 = 当前开启账号总额度 - 昨天最后一次看到的总额度（签到在 0 点入账）
+    let gained = 0
+    try {
+      const todayStr = dayKey(new Date())
+      const yestStr = dayKey(new Date(Date.now() - 86400000))
+      const usersKey = enabledUsers.slice().sort().join(",")
+      const raw = Keychain.contains(WB_GAIN_KEY) ? Keychain.get(WB_GAIN_KEY) || "" : ""
+      const st: any = raw ? JSON.parse(raw) : null
+      if (st && st.date === todayStr && st.users === usersKey) {
+        gained = Number(st.gained) || 0
+      } else {
+        if (st && st.date === yestStr && st.users === usersKey) {
+          gained = Math.max(0, Math.round(total - (Number(st.limitSum) || 0)))
+        }
+        Keychain.set(
+          WB_GAIN_KEY,
+          JSON.stringify({ date: todayStr, users: usersKey, limitSum: total, gained }),
+          { accessibility: "first_unlock_this_device" },
+        )
+      }
+    } catch {}
 
     const pct = total > 0 ? Math.max(0, Math.min(100, (remain / total) * 100)) : 0
     const data: MetricBalanceData = {
@@ -617,6 +647,7 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
           : String(Math.round(todayUsed * 10) / 10),
       subLabel2: "已用",
       subValue2: fmtInt(used),
+      gain: gained,
       footerLeft: `总积分 ${fmtInt(allRemain)} · ${enabledCount}/${count} 启用`,
       updatedAt: new Date().toISOString(),
     }

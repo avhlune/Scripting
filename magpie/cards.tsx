@@ -415,16 +415,34 @@ export function MetricBalanceCard({
 
       <Spacer minLength={6} />
 
-      {/* 统计双项行 */}
+      {/* 统计行：WorkBuddy 有「新增」时三列，否则两列 */}
       <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
+        {isWorkBuddy && typeof data.gain === "number" ? (
+          <HStack spacing={3} alignment="center">
+            <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1}>新增</Text>
+            <Text
+              font={9.5}
+              fontWeight="bold"
+              foregroundStyle={THEME.green}
+              monospacedDigit
+              lineLimit={1}
+              minScaleFactor={0.7}
+            >
+              {`+${(data.gain || 0).toLocaleString("en-US")}`}
+            </Text>
+          </HStack>
+        ) : null}
+        {isWorkBuddy && typeof data.gain === "number" ? <Spacer minLength={4} /> : null}
         <HStack spacing={3} alignment="center">
           <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1}>
             {data.subLabel1 || (isWorkBuddy ? "今日" : "请求")}
           </Text>
           <Text
-            font={10}
+            font={isWorkBuddy && typeof data.gain === "number" ? 9.5 : 10}
             fontWeight="bold"
-            foregroundStyle={isWorkBuddy ? THEME.green : THEME.blue}
+            foregroundStyle={
+              isWorkBuddy && typeof data.gain === "number" ? THEME.yellow : isWorkBuddy ? THEME.green : THEME.blue
+            }
             monospacedDigit
             lineLimit={1}
             minScaleFactor={0.7}
@@ -438,9 +456,9 @@ export function MetricBalanceCard({
             {data.subLabel2 || (isWorkBuddy ? "已用" : "成功率")}
           </Text>
           <Text
-            font={10}
+            font={isWorkBuddy && typeof data.gain === "number" ? 9.5 : 10}
             fontWeight="bold"
-            foregroundStyle={isWorkBuddy ? THEME.orange : THEME.green}
+            foregroundStyle={isWorkBuddy ? THEME.muted : THEME.green}
             monospacedDigit
             lineLimit={1}
             minScaleFactor={0.7}
