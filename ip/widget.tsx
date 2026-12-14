@@ -2,6 +2,7 @@ import { Widget } from "scripting"
 import { IpCard } from "./cards"
 import { getIpData, refreshIpData } from "./ipcard"
 import { getSubData, refreshSubData, hasSubConfigured } from "./sub"
+import { SubCardData } from "./types"
 
 // 刷新节奏与超时保护
 const REFRESH_INTERVAL_MINUTES = 30
@@ -37,7 +38,8 @@ function currentFamily(): string {
 /** 只读缓存渲染（预览 / 兜底） */
 export function getWidgetView(familyOverride?: string) {
   const family = familyOverride || currentFamily()
-  return <IpCard data={getIpData()} sub={hasSubConfigured() ? getSubData() : null} family={family} />
+  const pair = hasSubConfigured() ? getSubData() : null
+  return <IpCard data={getIpData()} sub={pair?.primary || null} sub2={pair?.secondary || null} family={family} />
 }
 
 async function main() {
@@ -48,12 +50,16 @@ async function main() {
     const cachedIp = getIpData()
     const subOn = hasSubConfigured()
     const cachedSub = subOn ? getSubData() : null
+    const cachedList = cachedSub ? [cachedSub.primary, cachedSub.secondary].filter(Boolean) : []
 
     const needIp = !(cachedIp.ok && isFresh(cachedIp.updatedAt))
-    const needSub = wide && subOn && !(cachedSub && cachedSub.ok && isFresh(cachedSub.updatedAt))
+    const needSub = wide && subOn && !cachedList.every((d) => d && d.ok && isFresh(d.updatedAt))
 
     if (!needIp && !needSub) {
-      Widget.present(<IpCard data={cachedIp} sub={cachedSub} family={family} />, nextTimeline())
+      Widget.present(
+        <IpCard data={cachedIp} sub={cachedSub?.primary || null} sub2={cachedSub?.secondary || null} family={family} />,
+        nextTimeline(),
+      )
       presented = true
       return
     }
@@ -65,8 +71,12 @@ async function main() {
       ]),
     )
     const ip = res && res[0] && res[0].ok ? res[0] : cachedIp
-    const sub = subOn ? (res && res[1] && res[1].ok ? res[1] : cachedSub) : null
-    Widget.present(<IpCard data={ip} sub={sub} family={family} />, nextTimeline())
+    const fresh = res && res[1] ? res[1] : null
+    const pick = (n: SubCardData | null | undefined, c: SubCardData | null | undefined) =>
+      n && n.ok ? n : c || null
+    const sub = subOn ? pick(fresh?.primary, cachedSub?.primary) : null
+    const sub2 = subOn ? pick(fresh?.secondary, cachedSub?.secondary) : null
+    Widget.present(<IpCard data={ip} sub={sub} sub2={sub2} family={family} />, nextTimeline())
     presented = true
   } catch (e) {
     console.log("ip widget error:", e)

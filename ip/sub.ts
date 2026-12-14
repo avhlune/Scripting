@@ -10,44 +10,101 @@ import { fetchWithTimeout } from "./ipinfo"
 export const SUB_NAME_KEY = "ipw_sub_name"
 export const SUB_URL_KEY = "ipw_sub_url"
 export const SUB_DATA_KEY = "ipw_sub_data"
-const SUB_DAILY_KEY = "ipw_sub_daily"
+export const SUB2_NAME_KEY = "ipw_sub2_name"
+export const SUB2_URL_KEY = "ipw_sub2_url"
+export const SUB2_DATA_KEY = "ipw_sub2_data"
+
+/** 订阅槽位：1 = 第一条（原有），2 = 第二条（可选） */
+export type SubSlot = 1 | 2
 
 export interface SubSettings {
   name: string // 可选覆盖，留空用订阅里的名字
   url: string
 }
 
-const SUB_CACHE_FILE = FileManager.appGroupDocumentsDirectory + "/ipw_sub_data.json"
+/** 双订阅：primary 为第一条已配置的订阅，secondary 为第二条（未配置时为 null） */
+export interface SubPair {
+  primary: SubCardData | null
+  secondary: SubCardData | null
+}
 
-export function getSubSettings(): SubSettings {
-  const str = (k: string) => {
-    try { return Keychain.contains(k) ? Keychain.get(k) || "" : "" } catch { return "" }
+interface SlotKeys {
+  name: string
+  url: string
+  data: string
+  daily: string
+  file: string
+}
+
+const SLOT_KEYS: Record<SubSlot, SlotKeys> = {
+  1: {
+    name: SUB_NAME_KEY,
+    url: SUB_URL_KEY,
+    data: SUB_DATA_KEY,
+    daily: "ipw_sub_daily",
+    file: FileManager.appGroupDocumentsDirectory + "/ipw_sub_data.json",
+  },
+  2: {
+    name: SUB2_NAME_KEY,
+    url: SUB2_URL_KEY,
+    data: SUB2_DATA_KEY,
+    daily: "ipw_sub2_daily",
+    file: FileManager.appGroupDocumentsDirectory + "/ipw_sub2_data.json",
+  },
+}
+
+const SUB_FETCH_TIMEOUT_MS = 6000 // 单条订阅请求超时
+const SUB_TOTAL_BUDGET_MS = 8000 // 两条并行刷新的整体上限
+
+export function getSubSettings(slot: SubSlot = 1): SubSettings {
+  const k = SLOT_KEYS[slot]
+  const str = (key: string) => {
+    try { return Keychain.contains(key) ? Keychain.get(key) || "" : "" } catch { return "" }
   }
-  return { name: str(SUB_NAME_KEY), url: str(SUB_URL_KEY) }
+  return { name: str(k.name), url: str(k.url) }
 }
 
-export function saveSubSettings(s: SubSettings) {
+export function saveSubSettings(s: SubSettings, slot: SubSlot = 1) {
+  const k = SLOT_KEYS[slot]
   try {
-    Keychain.set(SUB_NAME_KEY, s.name || "", { accessibility: "first_unlock_this_device" })
-    Keychain.set(SUB_URL_KEY, s.url || "", { accessibility: "first_unlock_this_device" })
+    Keychain.set(k.name, s.name || "", { accessibility: "first_unlock_this_device" })
+    Keychain.set(k.url, s.url || "", { accessibility: "first_unlock_this_device" })
   } catch {}
 }
 
+export function isSubSlotConfigured(slot: SubSlot): boolean {
+  return !!getSubSettings(slot).url.trim()
+}
+
+/** 已配置的槽位（按 1、2 顺序） */
+export function configuredSubSlots(): SubSlot[] {
+  return ([1, 2] as SubSlot[]).filter((s) => isSubSlotConfigured(s))
+}
+
+/** 任意一条订阅已配置 */
 export function hasSubConfigured(): boolean {
-  return !!getSubSettings().url.trim()
+  return configuredSubSlots().length > 0
 }
 
-function saveSubData(d: SubCardData) {
+/** 两条订阅都已配置 */
+export function hasDualSubConfigured(): boolean {
+  return configuredSubSlots().length >= 2
+}
+
+function saveSubSlotData(slot: SubSlot, d: SubCardData) {
+  const k = SLOT_KEYS[slot]
   const json = JSON.stringify(d)
-  try { FileManager.writeAsStringSync(SUB_CACHE_FILE, json) } catch {}
+  try { FileManager.writeAsStringSync(k.file, json) } catch {}
   try {
-    Storage.set(SUB_DATA_KEY, d, { shared: true })
-    Storage.set(SUB_DATA_KEY, d)
+    Storage.set(k.data, d, { shared: true })
+    Storage.set(k.data, d)
   } catch {}
-  try { Keychain.set(SUB_DATA_KEY, json, { accessibility: "first_unlock_this_device" }) } catch {}
+  try { Keychain.set(k.data, json, { accessibility: "first_unlock_this_device" }) } catch {}
 }
 
-export function getSubData(): SubCardData {
+/** 读某一条订阅的缓存（Storage / 文件 / Keychain 取最新） */
+export function getSubSlotData(slot: SubSlot = 1): SubCardData {
+  const k = SLOT_KEYS[slot]
   let best: SubCardData | null = null
   const better = (a: SubCardData | null, b: SubCardData | null) => {
     if (!a) return b
@@ -56,13 +113,13 @@ export function getSubData(): SubCardData {
   }
   try {
     const d =
-      Storage.get<SubCardData>(SUB_DATA_KEY, { shared: true }) ||
-      Storage.get<SubCardData>(SUB_DATA_KEY)
+      Storage.get<SubCardData>(k.data, { shared: true }) ||
+      Storage.get<SubCardData>(k.data)
     if (d && typeof d === "object" && "pct" in d) best = d
   } catch {}
   try {
-    if (FileManager.existsSync(SUB_CACHE_FILE)) {
-      const raw = FileManager.readAsStringSync(SUB_CACHE_FILE)
+    if (FileManager.existsSync(k.file)) {
+      const raw = FileManager.readAsStringSync(k.file)
       if (raw) {
         const f = JSON.parse(raw)
         if (f && "pct" in f) best = better(best, f)
@@ -70,15 +127,24 @@ export function getSubData(): SubCardData {
     }
   } catch {}
   try {
-    if (Keychain.contains(SUB_DATA_KEY)) {
-      const raw = Keychain.get(SUB_DATA_KEY) || ""
+    if (Keychain.contains(k.data)) {
+      const raw = Keychain.get(k.data) || ""
       if (raw) {
-        const k = JSON.parse(raw)
-        if (k && "pct" in k) best = better(best, k)
+        const kc = JSON.parse(raw)
+        if (kc && "pct" in kc) best = better(best, kc)
       }
     }
   } catch {}
   return best ? { ...DEFAULT_SUB, ...best } : DEFAULT_SUB
+}
+
+function toPair(list: SubCardData[]): SubPair {
+  return { primary: list[0] || null, secondary: list[1] || null }
+}
+
+/** 同步读取全部已配置订阅的缓存；只配一条时 secondary 为 null */
+export function getSubData(): SubPair {
+  return toPair(configuredSubSlots().map((s) => getSubSlotData(s)))
 }
 
 function parseUserInfo(raw: string): { used: number; total: number; expire: number } | null {
@@ -141,28 +207,30 @@ function todayKey(): string {
 }
 
 /** 每天的用量基线，用来算「今日使用」 */
-function readDaily(): { date: string; used: number } | null {
+function readDaily(key: string): { date: string; used: number } | null {
   try {
-    const raw = Storage.get<any>(SUB_DAILY_KEY, { shared: true }) || Storage.get<any>(SUB_DAILY_KEY)
+    const raw = Storage.get<any>(key, { shared: true }) || Storage.get<any>(key)
     if (raw && typeof raw === "object" && raw.date) return raw
   } catch {}
   return null
 }
 
-function writeDaily(d: { date: string; used: number }) {
+function writeDaily(key: string, d: { date: string; used: number }) {
   try {
-    Storage.set(SUB_DAILY_KEY, d, { shared: true })
-    Storage.set(SUB_DAILY_KEY, d)
+    Storage.set(key, d, { shared: true })
+    Storage.set(key, d)
   } catch {}
 }
 
-export async function refreshSubData(): Promise<SubCardData> {
-  const s = getSubSettings()
-  const prev = getSubData()
+/** 刷新某一条订阅（单条 6 秒超时），失败时返回上次缓存 */
+export async function refreshSubSlot(slot: SubSlot = 1): Promise<SubCardData> {
+  const k = SLOT_KEYS[slot]
+  const s = getSubSettings(slot)
+  const prev = getSubSlotData(slot)
 
   if (!s.url.trim()) {
     const d: SubCardData = { ...DEFAULT_SUB, name: s.name || "机场订阅", updatedAt: new Date().toISOString() }
-    saveSubData(d)
+    saveSubSlotData(slot, d)
     return d
   }
 
@@ -175,13 +243,13 @@ export async function refreshSubData(): Promise<SubCardData> {
         headers: { "User-Agent": "clash-verge/v2.0.0", Accept: "*/*" },
         allowInsecureRequest: subUrl.startsWith("http://"),
       },
-      6000,
+      SUB_FETCH_TIMEOUT_MS,
     )
 
     const info = parseUserInfo(headerValue(res, "subscription-userinfo"))
     if (!res.ok || !info) {
       const d: SubCardData = { ...prev, name: s.name || prev.name, updatedAt: new Date().toISOString() }
-      saveSubData(d)
+      saveSubSlotData(slot, d)
       return d
     }
 
@@ -206,10 +274,10 @@ export async function refreshSubData(): Promise<SubCardData> {
 
     // 今日用量：每天第一次拉取时记基线
     const tk = todayKey()
-    let daily = readDaily()
+    let daily = readDaily(k.daily)
     if (!daily || daily.date !== tk) {
       daily = { date: tk, used: usedBytes }
-      writeDaily(daily)
+      writeDaily(k.daily, daily)
     }
     const todayBytes = Math.max(0, usedBytes - daily.used)
 
@@ -245,10 +313,31 @@ export async function refreshSubData(): Promise<SubCardData> {
       iconPath: "",
       updatedAt: new Date().toISOString(),
     }
-    saveSubData(d)
+    saveSubSlotData(slot, d)
     return d
   } catch (e) {
     console.log("机场订阅刷新失败:", e)
     return { ...prev, updatedAt: new Date().toISOString() }
   }
+}
+
+/** 带整体预算的单条刷新：超出预算直接回落缓存，不拖慢小组件 */
+function refreshSlotWithBudget(slot: SubSlot, ms: number): Promise<SubCardData> {
+  let timer: any = null
+  return Promise.race([
+    refreshSubSlot(slot).catch(() => getSubSlotData(slot)),
+    new Promise<SubCardData>((resolve) => {
+      timer = setTimeout(() => resolve(getSubSlotData(slot)), ms)
+    }),
+  ]).finally(() => {
+    if (timer !== null) clearTimeout(timer)
+  })
+}
+
+/** 并行刷新全部已配置订阅（各自缓存、各自 6 秒超时，整体不超过 8 秒） */
+export async function refreshSubData(): Promise<SubPair> {
+  const slots = configuredSubSlots()
+  if (!slots.length) return { primary: null, secondary: null }
+  const list = await Promise.all(slots.map((s) => refreshSlotWithBudget(s, SUB_TOTAL_BUDGET_MS)))
+  return toPair(list)
 }

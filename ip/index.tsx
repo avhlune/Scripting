@@ -22,7 +22,15 @@ import {
   probeIpapiKey,
   refreshIpData,
 } from "./ipcard"
-import { getSubSettings, saveSubSettings, hasSubConfigured, refreshSubData } from "./sub"
+import {
+  getSubSettings,
+  saveSubSettings,
+  hasSubConfigured,
+  hasDualSubConfigured,
+  refreshSubSlot,
+  refreshSubData,
+} from "./sub"
+import { SubCardData } from "./types"
 import {
   CLIENT_LABEL,
   DEFAULT_ENDPOINT,
@@ -34,7 +42,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.0.13"
+const APP_VERSION = "1.0.14"
 const IPAPI_SITE_URL = "https://ipapi.is/"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
@@ -236,11 +244,20 @@ function IpConfigView() {
 }
 
 // ─────────────────────── 机场订阅 ───────────────────────
+function subSummary(label: string, d: SubCardData): string {
+  return d.ok
+    ? `✓ ${label}：${d.name}\n剩余：${(d.remainBytes / 1024 ** 3).toFixed(2)} GB\n已用：${d.pct}%${d.expireText ? `\n到期：${d.expireText}` : ""}`
+    : `✗ ${label}：已保存，但没读到流量信息。确认链接能在浏览器打开，且响应头带 subscription-userinfo。`
+}
+
 function SubConfigView() {
   const dismiss = Navigation.useDismiss()
-  const init = getSubSettings()
+  const init = getSubSettings(1)
+  const init2 = getSubSettings(2)
   const [url, setUrl] = useState(init.url)
   const [name, setName] = useState(init.name)
+  const [url2, setUrl2] = useState(init2.url)
+  const [name2, setName2] = useState(init2.name)
 
   return (
     <NavigationStack>
@@ -252,19 +269,24 @@ function SubConfigView() {
             <Button
               title="保存"
               action={async () => {
-                saveSubSettings({ name: name.trim(), url: url.trim() })
+                const u1 = url.trim()
+                const u2 = url2.trim()
+                saveSubSettings({ name: name.trim(), url: u1 }, 1)
+                saveSubSettings({ name: name2.trim(), url: u2 }, 2)
                 dismiss()
-                if (!url.trim()) {
+                if (!u1 && !u2) {
                   Widget.reloadAll()
                   return
                 }
-                const d = await refreshSubData()
+                const [d1, d2] = await Promise.all([
+                  u1 ? refreshSubSlot(1).catch(() => null) : Promise.resolve(null),
+                  u2 ? refreshSubSlot(2).catch(() => null) : Promise.resolve(null),
+                ])
                 Widget.reloadAll()
-                await gAlert(
-                  d.ok
-                    ? `✓ 已读取\n\n${d.name}\n剩余：${(d.remainBytes / 1024 ** 3).toFixed(2)} GB\n已用：${d.pct}%${d.expireText ? `\n到期：${d.expireText}` : ""}`
-                    : "已保存，但没读到流量信息。确认链接能在浏览器打开，且响应头带 subscription-userinfo。",
-                )
+                const parts: string[] = []
+                if (u1) parts.push(d1 ? subSummary(u2 ? "订阅 1" : "订阅", d1) : "✗ 订阅 1：读取失败")
+                if (u2) parts.push(d2 ? subSummary(u1 ? "订阅 2" : "订阅", d2) : "✗ 订阅 2：读取失败")
+                await gAlert(parts.join("\n\n"))
               }}
             />
           ),
@@ -276,6 +298,17 @@ function SubConfigView() {
         >
           <TextField title="订阅 URL" value={url} onChanged={setUrl} />
           <TextField title="机场名（留空自动读）" value={name} onChanged={setName} />
+        </Section>
+        <Section
+          header={<Text>订阅 2（可选）</Text>}
+          footer={
+            <Text>
+              有第二个机场时再填，格式同上（同样从响应头读取流量）。两条都可用时，中号底栏显示两行流量条；留空则只显示一条。
+            </Text>
+          }
+        >
+          <TextField title="订阅 2 URL" value={url2} prompt="可选，留空不显示" onChanged={setUrl2} />
+          <TextField title="机场名（留空自动读）" value={name2} onChanged={setName2} />
         </Section>
       </List>
     </NavigationStack>
@@ -305,12 +338,12 @@ function GuideView() {
         </Section>
         <Section header={<Text>卡片内容</Text>}>
           <Q q="小号" a="节点名、落地 IP、中文归属地、运营商、家宽/机房与原生/广播、纯净度、更新时间。" />
-          <Q q="中号" a="左栏代理入口（入口 IP、国旗归属地、运营商），右栏代理落地（直连时显示当前出口）；配置机场订阅后底栏显示剩余流量与重置天数。" />
+          <Q q="中号" a="左栏代理入口（入口 IP、国旗归属地、运营商），右栏代理落地（直连时显示当前出口）；配置机场订阅后底栏显示剩余流量与重置天数（最多两条，两条时显示两行）。" />
         </Section>
         <Section header={<Text>哪些要配置</Text>}>
           <Q q="不配也能用" a="落地 IP、归属地、运营商、纯净度都自动获取；左栏「代理入口」需对接代理软件后才能显示。" />
           <Q q="代理软件对接（可选）" a="用来显示节点名和代理入口（入口 IP、归属地、运营商）。支持 Surge、Stash / Clash(Mihomo)；Loon、Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
-          <Q q="机场订阅（可选）" a="填订阅链接，中号底栏显示流量。" />
+          <Q q="机场订阅（可选）" a="支持两条订阅：填第一条订阅链接，中号底栏显示流量；有第二个机场可再填「订阅 2」，底栏改为两行显示，两条并行刷新、各自缓存。" />
           <Q q="ipapi.is Key（可选）" a="纯净度提示「出口不同」时再填，免费申请。" />
         </Section>
         <Section header={<Text>常见问题</Text>} footer={<Text>{`IP v${APP_VERSION} · 密钥与订阅链接只存本机 Keychain`}</Text>}>
@@ -387,7 +420,7 @@ export default function ConfigView() {
           <StatusRow
             on={subOn}
             title="机场订阅"
-            sub="可选 · 显示在中号卡片底栏"
+            sub={hasDualSubConfigured() ? "两条订阅 · 显示在中号卡片底栏" : "可选 · 显示在中号卡片底栏（最多两条）"}
             button={subOn ? "修改" : "去配置"}
             action={async () => {
               await Navigation.present(<SubConfigView />)

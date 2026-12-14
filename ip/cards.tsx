@@ -160,6 +160,80 @@ function shortSubName(name: string): string {
   return s.length > 8 ? s.slice(0, 8) + "…" : s
 }
 
+function subRemainText(sub: SubCardData): string {
+  return sub.totalBytes > 0 ? `剩 ${fmtGB(sub.remainBytes)}G` : "待更新"
+}
+
+function subRightText(sub: SubCardData): string {
+  return sub.daysToReset > 0
+    ? `${sub.daysToReset}天重置`
+    : sub.expireText
+      ? `到期 ${sub.expireText.slice(5)}`
+      : sub.totalBytes > 0
+        ? `总 ${fmtGB(sub.totalBytes)}G`
+        : ""
+}
+
+/** 双订阅时的紧凑订阅行：字号比单条小 0.5-1pt，列宽固定让两行进度条对齐 */
+function SubCompactRow({ sub }: { sub: SubCardData }) {
+  const color = THEME.purple
+  const right = subRightText(sub)
+  return (
+    <HStack spacing={5} alignment="center" frame={{ maxWidth: "infinity", height: 11 }}>
+      <Image
+        systemName="paperplane.fill"
+        font={{ name: "system", size: 8.5 }}
+        foregroundStyle={color}
+      />
+      <Text
+        font={8.5}
+        fontWeight="semibold"
+        foregroundStyle={THEME.text}
+        lineLimit={1}
+        minScaleFactor={0.7}
+        frame={{ width: 60, alignment: "leading" }}
+      >
+        {shortSubName(sub.name)}
+      </Text>
+      <Text
+        font={8.5}
+        fontWeight="bold"
+        foregroundStyle={color}
+        monospacedDigit
+        lineLimit={1}
+        minScaleFactor={0.7}
+        frame={{ width: 48, alignment: "leading" }}
+      >
+        {subRemainText(sub)}
+      </Text>
+      <ProgressBar value={sub.pct} color={color} height={3} />
+      <Text
+        font={8.5}
+        fontWeight="bold"
+        foregroundStyle={color}
+        monospacedDigit
+        lineLimit={1}
+        minScaleFactor={0.8}
+        frame={{ width: 24, alignment: "trailing" }}
+      >
+        {`${Math.round(sub.pct)}%`}
+      </Text>
+      {right ? (
+        <Text
+          font={8}
+          foregroundStyle={THEME.dim}
+          monospacedDigit
+          lineLimit={1}
+          minScaleFactor={0.7}
+          frame={{ width: 40, alignment: "trailing" }}
+        >
+          {right}
+        </Text>
+      ) : null}
+    </HStack>
+  )
+}
+
 function TagText({
   text,
   fg,
@@ -185,10 +259,12 @@ function TagText({
 export function IpCard({
   data,
   sub,
+  sub2,
   family,
 }: {
   data: IpCardData
   sub?: SubCardData | null
+  sub2?: SubCardData | null
   family?: string
 }) {
   const widgetFamily = family || (Widget as any).family || "systemSmall"
@@ -291,6 +367,8 @@ export function IpCard({
         : "未获取到入口"
 
     const hasSubBar = Boolean(sub)
+    // 两条订阅且第二条可用：底栏两行，分隔带整体上移
+    const dualSub = Boolean(sub && sub2 && sub2.ok)
     const subPct = sub ? Math.round(sub.pct * 10) / 10 : 0
     const subColor = THEME.purple
     const subRemain = sub && sub.totalBytes > 0 ? `剩 ${fmtGB(sub.remainBytes)}G` : "待更新"
@@ -343,7 +421,7 @@ export function IpCard({
           <RefreshButton serviceId="ip" />
         </HStack>
 
-        <Spacer minLength={5} />
+        <Spacer minLength={dualSub ? 3 : 5} />
 
         {/* 主体双栏（左右严格 4 行等字号等高度对称） */}
         <HStack spacing={12} alignment="center" frame={{ maxWidth: "infinity" }}>
@@ -470,10 +548,10 @@ export function IpCard({
           </VStack>
         </HStack>
 
-        <Spacer minLength={4} />
+        <Spacer minLength={dualSub ? 1 : 4} />
 
         {/* 分隔带：中间竖线与机场订阅正中展示更新时间 */}
-        <HStack spacing={6} alignment="center" frame={{ maxWidth: "infinity", height: 12 }}>
+        <HStack spacing={6} alignment="center" frame={{ maxWidth: "infinity", height: dualSub ? 10 : 12 }}>
           <RoundedRectangle
             fill={THEME.border}
             cornerRadius={0.25}
@@ -502,7 +580,17 @@ export function IpCard({
         </HStack>
 
         {/* 底栏：已配机场则展示集成流量条，未配则展示数据来源 */}
-        {hasSubBar && sub ? (
+        {dualSub && sub && sub2 ? (
+          <VStack
+            alignment="leading"
+            spacing={2.5}
+            padding={{ top: 2 }}
+            frame={{ maxWidth: "infinity" }}
+          >
+            <SubCompactRow sub={sub} />
+            <SubCompactRow sub={sub2} />
+          </VStack>
+        ) : hasSubBar && sub ? (
           <HStack
             spacing={6}
             alignment="center"
