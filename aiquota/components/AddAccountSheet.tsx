@@ -24,6 +24,7 @@ import {
   VStack,
 } from "scripting"
 import { supportsDeviceLogin } from "../services/provider_auth"
+import { loginSub2APIUser } from "../providers/sub2api_user"
 import {
   ProviderCredentialEnvelope,
   ProviderId,
@@ -107,8 +108,13 @@ export function AddAccountSheet(props: {
   // New API：额度折算单位与币种
   const [quotaPerUnit, setQuotaPerUnit] = useState<string>("500000")
   const [quotaCurrency, setQuotaCurrency] = useState<string>("USD")
+  // sub2api 站长账号：邮箱 + 密码登录
+  const [siteEmail, setSiteEmail] = useState<string>("")
+  const [sitePassword, setSitePassword] = useState<string>("")
+  const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false)
   const isBailian = selectedProviderId === "alibabaTokenPlan"
   const isBailianAksk = isBailian && bailianMode === "aksk"
+  const isSub2APIUser = selectedProviderId === "sub2apiUser"
 
   // 子 Sheet 控制：设备码登录
   const [isDeviceLoginPresented, setIsDeviceLoginPresented] =
@@ -127,6 +133,9 @@ export function AddAccountSheet(props: {
     setDisplayName("")
     setServerAddress("")
     setRawCredential("")
+    setSiteEmail("")
+    setSitePassword("")
+    setIsLoggingIn(false)
     setErrorMessage(null)
   }, [initialProviderId])
 
@@ -243,13 +252,26 @@ export function AddAccountSheet(props: {
     }
   }
 
-  const canSave = isBailianAksk
-    ? Boolean(akId.trim() && akSecret.trim())
-    : Boolean(rawCredential.trim())
+  const canSave = isSub2APIUser
+    ? Boolean(rawCredential.trim()) || Boolean(siteEmail.trim() && sitePassword)
+    : isBailianAksk
+      ? Boolean(akId.trim() && akSecret.trim())
+      : Boolean(rawCredential.trim())
 
   const handleSaveManual = async () => {
     try {
       setErrorMessage(null)
+      // sub2api 站长账号：邮箱 + 密码登录换取 JWT（信封写入钥匙串，密码不落 Storage）
+      if (isSub2APIUser && !rawCredential.trim()) {
+        setIsLoggingIn(true)
+        try {
+          const result = await loginSub2APIUser(serverAddress, siteEmail, sitePassword)
+          finalizeAccountWithEnvelope(result.envelope)
+        } finally {
+          setIsLoggingIn(false)
+        }
+        return
+      }
       const extraMetadata: Record<string, string> = {}
       let rawInput = rawCredential
       if (isBailian) {
@@ -337,8 +359,8 @@ export function AddAccountSheet(props: {
         ),
         confirmationAction: (
           <Button
-            title={localize("保存")}
-            disabled={!canSave}
+            title={localize(isLoggingIn ? "正在登录…" : isSub2APIUser && !rawCredential.trim() ? "登录并保存" : "保存")}
+            disabled={!canSave || isLoggingIn}
             action={handleSaveManual}
           />
         ),
@@ -461,6 +483,32 @@ export function AddAccountSheet(props: {
               textInputAutocapitalization="never"
               autocorrectionDisabled={true}
               onChanged={setServerAddress}
+            />
+          </Section>
+        ) : null}
+
+        {isSub2APIUser ? (
+          <Section
+            header={<Text>{localize("站长账号登录")}</Text>}
+            footer={
+              <Text>
+                {localize("使用站长账号的邮箱与密码登录站点；JWT 会在到期前自动续期，密码仅保存在系统钥匙串")}</Text>
+            }
+          >
+            <TextField
+              title={localize("邮箱")}
+              value={siteEmail}
+              prompt="admin@example.com"
+              keyboardType="emailAddress"
+              textInputAutocapitalization="never"
+              autocorrectionDisabled={true}
+              onChanged={setSiteEmail}
+            />
+            <SecureField
+              title={localize("密码")}
+              value={sitePassword}
+              prompt={localize("登录密码")}
+              onChanged={setSitePassword}
             />
           </Section>
         ) : null}
@@ -638,7 +686,7 @@ export function AddAccountSheet(props: {
           </Section>
         )}
 
-        {isBailianAksk ? null : <Section
+        {isBailianAksk || isSub2APIUser ? null : <Section
           header={<Text>{localize(meta.credentialLabel)}</Text>}
           footer={
             meta.credentialHelp ? <Text>{localize(meta.credentialHelp)}</Text> : undefined
@@ -795,9 +843,9 @@ export function ProviderPickerSheet(props: {
             setRouteFilter(v as ProviderRouteCategory | "all")
           }
         >
-          <Text tag="all">{localize("全部路径 (5)")}</Text>
+          <Text tag="all">{localize("全部路径 (6)")}</Text>
           <Text tag="direct_api">{localize("直连 API 密钥 (1)")}</Text>
-          <Text tag="gateway">{localize("自建/聚合网关 (2)")}</Text>
+          <Text tag="gateway">{localize("自建/聚合网关 (3)")}</Text>
           <Text tag="device_oauth">{localize("OAuth 设备码与轮询 (2)")}</Text>
         </Picker>
       </Section>

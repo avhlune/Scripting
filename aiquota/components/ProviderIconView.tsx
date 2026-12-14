@@ -12,11 +12,17 @@ import { providerBrandBadgeBgColor } from "../utils/theme"
 
 const uiImageCache = new Map<ProviderId, UIImage>()
 
+/** 复用同站点图标的供应商别名（sub2api 站长账号使用 sub2api 图标） */
+const PROVIDER_ICON_ALIAS: Partial<Record<ProviderId, ProviderId>> = {
+  sub2apiUser: "sub2api",
+}
+
 export function getProviderUIImage(provider: ProviderId): UIImage | null {
   const cached = uiImageCache.get(provider)
   if (cached) return cached
 
-  const b64 = PROVIDER_ICON_BASE64[provider]
+  const iconProvider = PROVIDER_ICON_ALIAS[provider] ?? provider
+  const b64 = PROVIDER_ICON_BASE64[iconProvider]
   if (b64) {
     const img = UIImage.fromBase64String(b64)
     if (img) {
@@ -29,7 +35,7 @@ export function getProviderUIImage(provider: ProviderId): UIImage | null {
     Script.directory,
     "assets",
     "icons",
-    `${provider}.png`
+    `${iconProvider}.png`
   )
   if (FileManager.existsSync(iconPath)) {
     const img = UIImage.fromFile(iconPath)

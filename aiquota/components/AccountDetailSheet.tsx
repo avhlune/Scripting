@@ -9,6 +9,7 @@ import {
   LabeledContent,
   NavigationStack,
   Section,
+  SecureField,
   Spacer,
   Text,
   TextField,
@@ -50,6 +51,10 @@ import { AccountDetailQuotaSection } from "./AccountDetailQuotaSection"
 import { ProviderCardBackground } from "./ProviderCardBackground"
 import { ProviderIconView } from "./ProviderIconView"
 import { DeviceCodeLoginSheet } from "./DeviceCodeLoginSheet"
+import { Sub2APIUserKeyListSection } from "./Sub2APIUserKeyListSection"
+import { loginSub2APIUser } from "../providers/sub2api_user"
+import { formatMoney } from "../utils/quota_formatting"
+import { formatCompactTokenCount } from "../utils/token_format"
 
 
 function getDemoApiKey(provider: ProviderId): string {
@@ -58,6 +63,8 @@ function getDemoApiKey(provider: ProviderId): string {
       return "demo-newapi-gateway-sample-token"
     case "sub2api":
       return "demo-sub2api-gateway-sample-token"
+    case "sub2apiUser":
+      return "demo-sub2api-user-sample-jwt"
     case "alibabaTokenPlan":
       return "demo-accesskey-id:demo-accesskey-secret"
     default:
@@ -137,12 +144,14 @@ export function AccountDetailSheet(props: {
       )
     : null
 
+  const isSessionAccount = meta.credentialKind === "session"
   const isApiKeyAccount =
-    meta.credentialKind === "apiKey" ||
-    meta.loginMethod === "apiKey" ||
-    meta.routeCategory === "direct_api" ||
-    meta.routeCategory === "gateway" ||
-    (existingEnvelope && existingEnvelope.kind === "apiKey")
+    !isSessionAccount &&
+    (meta.credentialKind === "apiKey" ||
+      meta.loginMethod === "apiKey" ||
+      meta.routeCategory === "direct_api" ||
+      meta.routeCategory === "gateway" ||
+      (existingEnvelope && existingEnvelope.kind === "apiKey"))
 
   const apiKeyToDisplay =
     existingEnvelope?.accessToken ||
@@ -167,6 +176,12 @@ export function AccountDetailSheet(props: {
   const [toastMessage, setToastMessage] = useState<string>(
     "已复制 API 凭据到剪贴板"
   )
+  // sub2api 站长账号（session 凭据）：邮箱 + 密码重新登录
+  const [reloginEmail, setReloginEmail] = useState<string>(
+    existingEnvelope?.metadata.email ?? ""
+  )
+  const [reloginPassword, setReloginPassword] = useState<string>("")
+  const [isReloginBusy, setIsReloginBusy] = useState<boolean>(false)
 
   // 当切换查看不同账号时，立即同步表单字段，防止沿用上一个查看过的账号名称（如 Cursor）
   useEffect(() => {
@@ -182,6 +197,11 @@ export function AccountDetailSheet(props: {
     setIsApiKeyRevealed(false)
     setIsToastPresented(false)
     setIsDeviceLoginPresented(false)
+    setReloginEmail(
+      loadEnvelopeFromKeychain(account.credentialKeychainKey, account.preferssynchronizableKeychain)?.metadata.email ?? ""
+    )
+    setReloginPassword("")
+    setIsReloginBusy(false)
   }, [account.id, account.displayName, account.widgetOrder, account.isEnabled, account.serverAddress])
 
   const handleCopyApiKey = async () => {
@@ -246,6 +266,7 @@ export function AccountDetailSheet(props: {
         : state.previous
 
   const overall = computeAccountOverallQuota(snapshot)
+  const usageSummary = snapshot?.usageSummary
 
   const fingerprintPreview =
     existingEnvelope?.metadata.sourceCredentialFingerprint?.slice(0, 16) ??
@@ -332,6 +353,26 @@ export function AccountDetailSheet(props: {
   }
 
   const supportsDeviceOrPollFlow = supportsDeviceLogin(account.provider)
+
+  /** session 凭据（sub2api 站长账号）用邮箱 + 密码重新登录并覆盖钥匙串凭据 */
+  const handlePasswordRelogin = async () => {
+    try {
+      setErrorMessage(null)
+      const email = reloginEmail.trim()
+      const password = reloginPassword || existingEnvelope?.metadata.password || ""
+      if (!email) throw new Error("请输入站长账号邮箱")
+      if (!password) throw new Error("请输入站长账号密码")
+      const base = serverAddress.trim() || existingEnvelope?.metadata.serverAddress || ""
+      setIsReloginBusy(true)
+      const result = await loginSub2APIUser(base, email, password)
+      setIsReloginBusy(false)
+      handleEnvelopeUpdated(result.envelope)
+    } catch (err) {
+      setIsReloginBusy(false)
+      setErrorMessage(err instanceof Error ? err.message : "重新登录失败")
+      HapticFeedback.notificationError()
+    }
+  }
 
   const handleEnvelopeUpdated = (newEnvelope: ProviderCredentialEnvelope) => {
     if (!saveEnvelopeToKeychain(
@@ -482,6 +523,61 @@ export function AccountDetailSheet(props: {
 
         {snapshot ? (
           <AccountDetailQuotaSection snapshot={snapshot} animationsEnabled={props.animationsEnabled} />
+        ) : null}
+
+        {usageSummary ? (
+          <Section header={<Text>{localize("今日与累计用量")}</Text>}>
+            {usageSummary.todayTokens !== undefined ? (
+              <LabeledContent
+                title={localize("今日 token")}
+                value={formatCompactTokenCount(usageSummary.todayTokens)}
+              />
+            ) : null}
+            {usageSummary.todayCost !== undefined ? (
+              <LabeledContent
+                title={localize("今日费用")}
+                value={formatMoney(usageSummary.todayCost, "USD")}
+              />
+            ) : null}
+            {usageSummary.todayRequests !== undefined ? (
+              <LabeledContent
+                title={localize("今日请求")}
+                value={String(usageSummary.todayRequests)}
+              />
+            ) : null}
+            {usageSummary.totalTokens !== undefined ? (
+              <LabeledContent
+                title={localize("累计 token")}
+                value={formatCompactTokenCount(usageSummary.totalTokens)}
+              />
+            ) : null}
+            {usageSummary.totalCost !== undefined ? (
+              <LabeledContent
+                title={localize("累计消耗")}
+                value={formatMoney(usageSummary.totalCost, "USD")}
+              />
+            ) : null}
+            {usageSummary.keyCount !== undefined ? (
+              <LabeledContent
+                title={localize("密钥数量")}
+                value={
+                  usageSummary.activeKeyCount !== undefined
+                    ? `${usageSummary.activeKeyCount}/${usageSummary.keyCount}`
+                    : String(usageSummary.keyCount)
+                }
+              />
+            ) : null}
+          </Section>
+        ) : null}
+
+        {account.provider === "sub2apiUser" ? (
+          <Sub2APIUserKeyListSection
+            account={account}
+            keys={snapshot?.apiKeys ?? []}
+            envelope={existingEnvelope}
+            isDemoMode={isDemoMode}
+            serverAddress={serverAddress}
+          />
         ) : null}
 
         <Section header={<Text>{localize("基本资料")}</Text>}>
@@ -664,8 +760,56 @@ export function AccountDetailSheet(props: {
         {!isDemoMode ? (
           <Section
             header={<Text>{localize("更新 / 重新获取凭证 (可选)")}</Text>}
-            footer={<Text>{localize("留空则保留当前钥匙串中的原凭证不变")}</Text>}
+            footer={<Text>{localize(isSessionAccount
+              ? "站长账号使用邮箱 + 密码登录；密码留空则沿用钥匙串里已保存的密码"
+              : "留空则保留当前钥匙串中的原凭证不变")}</Text>}
           >
+            {isSessionAccount ? (
+              <>
+                <TextField
+                  title={localize("站长账号邮箱")}
+                  value={reloginEmail}
+                  prompt="admin@example.com"
+                  keyboardType="emailAddress"
+                  textInputAutocapitalization="never"
+                  autocorrectionDisabled={true}
+                  onChanged={setReloginEmail}
+                />
+                <SecureField
+                  title={localize("站长账号密码")}
+                  value={reloginPassword}
+                  prompt={localize("留空则沿用已保存的密码")}
+                  onChanged={setReloginPassword}
+                />
+                <FormActionButtonRow>
+                  <Button
+                    buttonStyle={adaptiveProminentButtonStyle()}
+                    frame={{ maxWidth: "infinity", alignment: "center" }}
+                    alignmentGuide={{ alignment: "leading", value: 0 }}
+                    disabled={isReloginBusy}
+                    action={handlePasswordRelogin}
+                  >
+                    <HStack
+                      frame={{ maxWidth: "infinity", alignment: "center" }}
+                      alignment="center"
+                      spacing={8}
+                      padding={{ vertical: 2 }}
+                    >
+                      <Image systemName="person.badge.key.fill" font="subheadline" />
+                      <Text
+                        font="subheadline"
+                        fontWeight="semibold"
+                        lineLimit={isEnglish ? undefined : 1}
+                        multilineTextAlignment="center"
+                      >
+                        {localize(isReloginBusy ? "正在登录…" : "登录并保存")}
+                      </Text>
+                    </HStack>
+                  </Button>
+                </FormActionButtonRow>
+              </>
+            ) : (
+              <>
             {supportsDeviceOrPollFlow ? (
               <FormActionButtonRow>
                 <Button
@@ -746,6 +890,8 @@ export function AccountDetailSheet(props: {
                 }
               }}
             />
+              </>
+            )}
           </Section>
         ) : null}
 

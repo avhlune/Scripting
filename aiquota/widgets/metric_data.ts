@@ -120,7 +120,20 @@ export function buildWidgetMetric(
   return { ...common, kind: "unavailable", title, value: localize("暂无配额数据") }
 }
 
-export function getWidgetMetricLayout(account: WidgetAccountData) {
+/**
+ * 是否为「纯用量/余额组合」指标集（无 quota 进度条类，如 sub2api 站长账号的
+ * 钱包余额 + 今日 token + 今日费用）：这类账号在多卡片拼接视图里也要走指标列表。
+ */
+export function isUsageMetricLayout(metrics: WidgetMetric[]): boolean {
+  if (metrics.length < 2) return false
+  if (!metrics.every(({ kind }) => kind === "balance" || kind === "spend" || kind === "count")) return false
+  return !metrics.every(isCurrencyMetric)
+}
+
+export function getWidgetMetricLayout(
+  account: WidgetAccountData,
+  size: "small" | "regular" = "regular",
+) {
   const metrics = account.quotas.map(({ metric }) => metric)
   const currencyMetrics = metrics.length > 0 && metrics.every(isCurrencyMetric) ? metrics : undefined
   if (metrics.length <= 1) return { metrics, currencyMetrics, primary: metrics[0], supplemental: [] }
@@ -128,6 +141,13 @@ export function getWidgetMetricLayout(account: WidgetAccountData) {
   const balances = metrics.filter(({ kind }) => kind === "balance")
   if (quotas.length === 1 && balances.length === metrics.length - 1 && balances.length <= 2) {
     return { metrics, currencyMetrics, primary: quotas[0], supplemental: balances }
+  }
+  // 小号：余额作为主指标，今日 token 作为底部明细（今日费用留给中号/大号）
+  if (size === "small" && quotas.length === 0 && balances.length === 1 && isUsageMetricLayout(metrics)) {
+    const counts = metrics.filter(({ kind }) => kind === "count")
+    if (counts.length >= 1) {
+      return { metrics, currencyMetrics, primary: balances[0], supplemental: counts.slice(0, 1) }
+    }
   }
   return { metrics, currencyMetrics, primary: undefined, supplemental: [] }
 }

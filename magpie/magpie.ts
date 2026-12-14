@@ -569,6 +569,7 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
     let enabledCount = 0
     let allRemain = 0   // 全部账号的剩余，给底栏「总积分」
     const enabledUsers: string[] = []
+    const curLimits: Record<string, number> = {}
     for (const a of accts) {
       const wins = Array.isArray(a?.windows) ? a.windows : []
       const w =
@@ -587,6 +588,7 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       if (!isOn) continue
       enabledCount += 1
       enabledUsers.push(String(a?.user || ""))
+      curLimits[String(a?.user || "")] = limit
       total += limit
       used += amount
       remain += left
@@ -612,40 +614,56 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       }
     } catch {}
 
-    // 今日新增：base = 当天 0 点入账前的总额度基准；每次刷新用 当前总额度 - base 实时算，
-    // 跨天把 base 滚动到昨天最后一次看到的总额度，避免把昨天的尾款算进今天。
+    // 今日新增：按账号记基线（baseMap = 当天 0 点入账前各账号额度）。
+    // 签到/任务积分会加进账号额度，逐账号差值求和就是今日入账；
+    // 启用状态或接口抖动只影响单个账号，不再整体清零。
     let gained = 0
     try {
       const todayStr = dayKey(new Date())
-      const usersKey = enabledUsers.slice().sort().join(",")
       const raw = Keychain.contains(WB_GAIN_KEY) ? Keychain.get(WB_GAIN_KEY) || "" : ""
       const st: any = raw ? JSON.parse(raw) : null
       const curTotal = Math.round(total)
-      let base: number
-      if (st && st.users === usersKey) {
-        if (st.date === todayStr) {
-          base = st.base != null
-            ? Number(st.base) || 0
-            : (Number(st.limitSum) || 0) - (Number(st.gained) || 0)
-          gained = Math.max(0, curTotal - base)
-        } else {
-          base = Number(st.limitSum) || 0
-          gained = Math.max(0, curTotal - base)
+      const isMap = (v: any) => v && typeof v === "object" && !Array.isArray(v)
+      let baseMap: Record<string, number> = {}
+      let aggBase: number | null = null
+      let prevGained = 0
+      if (st && st.date === todayStr) {
+        prevGained = Number(st.gained) || 0
+        if (isMap(st.baseMap)) baseMap = st.baseMap
+        if (typeof st.aggBase === "number") aggBase = st.aggBase
+        else if (typeof st.base === "number") aggBase = st.base
+      } else if (st) {
+        // 跨天：昨天最后一次记录的逐账号额度 = 今天的基线
+        if (isMap(st.limits)) baseMap = st.limits
+        else if (isMap(st.baseMap)) baseMap = st.baseMap
+      }
+      let delta = 0
+      let covered = 0
+      for (const u of Object.keys(curLimits)) {
+        const b = baseMap[u]
+        if (typeof b === "number") {
+          delta += Math.max(0, curLimits[u] - b)
+          covered += 1
         }
+      }
+      if (covered > 0) {
+        gained = Math.max(prevGained, Math.round(delta))
+      } else if (aggBase != null) {
+        // 老版本只有聚合基线：当天先用总额差兜底
+        gained = Math.max(prevGained, Math.max(0, curTotal - Math.round(aggBase)))
       } else {
-        // 首次安装 / 启用账号组合变化：以当前额度为基准，新增从 0 起算
-        base = curTotal
-        gained = 0
+        gained = prevGained
       }
-      const prevGained = Number(st?.gained) || 0
-      const prevLimit = Number(st?.limitSum) || 0
-      if (!st || st.date !== todayStr || st.users !== usersKey || gained !== prevGained || curTotal !== prevLimit) {
-        Keychain.set(
-          WB_GAIN_KEY,
-          JSON.stringify({ date: todayStr, users: usersKey, limitSum: curTotal, base, gained }),
-          { accessibility: "first_unlock_this_device" },
-        )
+      // 今天新启用/新出现的账号：以当前额度为基线入账 0，避免把存量额度算成新增
+      const merged: Record<string, number> = { ...baseMap }
+      for (const u of Object.keys(curLimits)) {
+        if (typeof merged[u] !== "number") merged[u] = curLimits[u]
       }
+      Keychain.set(
+        WB_GAIN_KEY,
+        JSON.stringify({ date: todayStr, baseMap: merged, limits: curLimits, aggBase, gained }),
+        { accessibility: "first_unlock_this_device" },
+      )
     } catch {}
 
     const pct = total > 0 ? Math.max(0, Math.min(100, (remain / total) * 100)) : 0

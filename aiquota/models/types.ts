@@ -73,6 +73,43 @@ export interface QuotaWindow {
   resetSemantics?: QuotaResetSemantics
 }
 
+/**
+ * 今日 / 累计用量摘要（金额单位 USD）
+ * - sub2api 站长账号模式：来自站点 dashboard stats（费用取 actual_cost）
+ * - sub2api sk- 网关模式：来自 /v1/usage 的 usage.today / usage.total
+ */
+export interface QuotaUsageSummary {
+  todayTokens?: number
+  todayRequests?: number
+  todayCost?: number
+  todayInputTokens?: number
+  todayOutputTokens?: number
+  totalTokens?: number
+  totalCost?: number
+  totalRequests?: number
+  keyCount?: number
+  activeKeyCount?: number
+}
+
+/**
+ * sub2api 站长账号的 API 密钥摘要（仅保存打码后的 key，完整密钥不落盘）
+ */
+export interface APIKeySummary {
+  id: string
+  name: string
+  maskedKey: string
+  status: string
+  /** 额度上限（USD），0 表示不限 */
+  quotaUSD: number
+  /** 已用额度（USD） */
+  quotaUsedUSD: number
+  /** 剩余额度（USD），quotaUSD<=0 时不提供 */
+  remainingUSD?: number
+  expiresAt?: string // ISO 8601
+  lastUsedAt?: string // ISO 8601
+  groupName?: string
+}
+
 export interface QuotaSnapshot {
   accountID: string
   windows: QuotaWindow[]
@@ -81,6 +118,10 @@ export interface QuotaSnapshot {
   accountIdentity?: string
   sourceCredentialFingerprint?: string
   region?: string
+  /** 今日 / 累计用量摘要（可选，向后兼容旧快照） */
+  usageSummary?: QuotaUsageSummary
+  /** 站点 API 密钥摘要列表（可选，sub2api 站长账号模式） */
+  apiKeys?: APIKeySummary[]
 }
 
 export type RefreshFailureCode =

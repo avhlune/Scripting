@@ -18,6 +18,7 @@ import {
   parseKiroPoll,
 } from "../providers/kiro_core"
 import { refreshKiroCredential } from "../providers/kiro"
+import { refreshSub2APIUserCredential } from "../providers/sub2api_user"
 
 // 全部登录均为设备码：脚本只显示 URL + 用户码，用户在任意浏览器完成授权，脚本轮询取 token。
 // 不使用 WebViewController / Safari.present / localhost 回调 / Cookie 提取。
@@ -244,11 +245,20 @@ export async function pollDeviceOrPollLogin(
 }
 
 /**
- * 查询前自动检查并续期 OAuth 令牌（剩余不足 5 分钟时）
+ * 查询前自动检查并续期令牌：
+ * - OAuth（codex / kiro）：剩余不足 5 分钟时续期
+ * - sub2api 站长账号：剩余不足 10 分钟时续期；refresh 失败回退邮箱 + 密码重登
  */
 export async function refreshCredentialIfNeeded(
   envelope: ProviderCredentialEnvelope
 ): Promise<ProviderCredentialEnvelope | null> {
+  if (envelope.provider === "sub2apiUser") {
+    try {
+      return await refreshSub2APIUserCredential(envelope)
+    } catch {
+      return null // 交给查询阶段 401 → 重登一次 / 报错
+    }
+  }
   if (!envelope.refreshToken || !envelope.expiresAt) return null
   const expiresTime = new Date(envelope.expiresAt).getTime()
   if (Number.isNaN(expiresTime)) return null

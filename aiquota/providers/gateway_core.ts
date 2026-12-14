@@ -1,5 +1,5 @@
 // New API / sub2api 纯解析逻辑（不发请求，便于 node 单测）
-import type { QuotaWindow } from "../models/types"
+import type { QuotaUsageSummary, QuotaWindow } from "../models/types"
 
 export class GatewayParseError extends Error {
   readonly kind: "business" | "missingField" | "noData"
@@ -242,7 +242,47 @@ export function parseNewAPITokenBilling(
  * - mode=unrestricted 余额：planName=钱包余额 + balance
  * - 错误：{type:"error", error:{type,message}}
  */
+/**
+ * sub2api /v1/usage 的 usage 字段（gateway_handler.go buildUsageData）：
+ * usage.today / usage.total = { requests, input_tokens, output_tokens, total_tokens, cost, actual_cost }
+ * 旧快照 / 老版本站点可能没有该字段，缺失时返回 undefined（不当作 0）
+ */
+export function parseSub2APIUsageSummary(raw: unknown): QuotaUsageSummary | undefined {
+  const usage = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : undefined
+  if (!usage) return undefined
+  const pick = (source: unknown, keys: string[]): number | undefined => {
+    const row = source && typeof source === "object" ? (source as Record<string, unknown>) : undefined
+    if (!row) return undefined
+    for (const key of keys) {
+      const v = num(row[key])
+      if (v !== undefined) return v
+    }
+    return undefined
+  }
+  const summary: QuotaUsageSummary = {
+    todayTokens: pick(usage.today, ["total_tokens"]),
+    todayRequests: pick(usage.today, ["requests"]),
+    todayCost: pick(usage.today, ["actual_cost", "cost"]),
+    todayInputTokens: pick(usage.today, ["input_tokens"]),
+    todayOutputTokens: pick(usage.today, ["output_tokens"]),
+    totalTokens: pick(usage.total, ["total_tokens"]),
+    totalRequests: pick(usage.total, ["requests"]),
+    totalCost: pick(usage.total, ["actual_cost", "cost"]),
+  }
+  return Object.values(summary).some((v) => v !== undefined) ? summary : undefined
+}
+
 export function parseSub2APIUsage(json: Record<string, unknown>): {
+  planName: string
+  windows: QuotaWindow[]
+  usageSummary?: QuotaUsageSummary
+} {
+  const core = parseSub2APIUsageCore(json)
+  const usageSummary = parseSub2APIUsageSummary(json.usage)
+  return usageSummary ? { ...core, usageSummary } : core
+}
+
+function parseSub2APIUsageCore(json: Record<string, unknown>): {
   planName: string
   windows: QuotaWindow[]
 } {

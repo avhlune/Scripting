@@ -46,7 +46,7 @@ export function SmallWidgetView(props: {
     )
   }
 
-  const layout = getWidgetMetricLayout(account)
+  const layout = getWidgetMetricLayout(account, "small")
   const useDial = layout.primary?.kind === "quota" && (account.progressStyle ?? "auto") === "auto"
   return (
     <ZStack

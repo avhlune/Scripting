@@ -24,7 +24,13 @@ export const querySub2APIQuota: ProviderQuotaHandler = async (accountID, envelop
   }
   try {
     const r = parseSub2APIUsage(json)
-    return { accountID, collectedAt, providerPlanName: r.planName, windows: r.windows }
+    return {
+      accountID,
+      collectedAt,
+      providerPlanName: r.planName,
+      windows: r.windows,
+      ...(r.usageSummary ? { usageSummary: r.usageSummary } : {}),
+    }
   } catch (err) {
     if (err instanceof GatewayParseError) {
       throw new QuotaQueryError(err.kind === "business" ? "invalidCredential" : "unreadableResponse", err.message)

@@ -339,6 +339,8 @@ export function loginMethodBadgeText(method: ProviderLoginMethodType): string {
       return "设备码授权"
     case "authorizationCode":
       return "OAuth 授权"
+    case "password":
+      return "账号密码登录"
   }
 }
 
@@ -394,6 +396,9 @@ export function formatAccountTypeBadge(
 
   if (loginMethod === "apiKey") {
     return "API"
+  }
+  if (loginMethod === "password") {
+    return "站点账号"
   }
   return "Pro"
 }

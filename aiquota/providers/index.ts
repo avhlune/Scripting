@@ -14,6 +14,7 @@ import { queryCodexQuota } from "./codex"
 import { queryKiroQuota } from "./kiro"
 import { queryNewAPIQuota } from "./newAPI"
 import { querySub2APIQuota } from "./sub2api"
+import { querySub2APIUserQuota } from "./sub2api_user"
 
 export { QuotaQueryError }
 
@@ -22,6 +23,7 @@ export const PROVIDER_HANDLERS: Record<ProviderId, ProviderQuotaHandler> = {
   alibabaTokenPlan: queryAlibabaTokenPlanQuota,
   kiro: queryKiroQuota,
   sub2api: querySub2APIQuota,
+  sub2apiUser: querySub2APIUserQuota,
   codex: queryCodexQuota,
 }
 

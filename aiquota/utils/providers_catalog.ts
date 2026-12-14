@@ -73,6 +73,24 @@ export const PROVIDERS_CATALOG: ProviderMeta[] = [
     authSummary: "Bearer Token + x-api-key 双重兼容头",
   },
   {
+    id: "sub2apiUser",
+    displayName: "sub2api 站点",
+    aliases: ["sub2apiuser", "sub2api 站长", "sub2api 站长账号", "sub2api 账号", "站长账号", "站长模式"],
+    routeCategory: "gateway",
+    credentialKind: "session",
+    loginMethod: "password",
+    symbolName: "arrow.left.arrow.right.square.fill",
+    credentialLabel: "站长账号邮箱 + 密码",
+    credentialPrompt: "输入站长账号邮箱与密码（JWT 自动续期）",
+    credentialHelp:
+      "使用 sub2api 站点的站长账号邮箱 + 密码登录：脚本换取 JWT 并自动续期（密码仅保存在系统钥匙串）；面板可按密钥筛选查看每个密钥的用量与额度",
+    requiresGatewayAddress: true,
+    gatewayDefaultPort: "8080",
+    endpointSummary:
+      "POST /api/v1/auth/login + /api/v1/auth/refresh → 钱包余额 + 今日 token/费用 + /api/v1/keys 密钥列表",
+    authSummary: "邮箱 + 密码登录换取 JWT（Bearer），到期前 10 分钟自动续期，失败回退重登",
+  },
+  {
     id: "codex",
     displayName: "Codex",
     aliases: ["codex", "chatgpt", "openai codex"],

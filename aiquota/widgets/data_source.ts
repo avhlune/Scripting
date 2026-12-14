@@ -1,6 +1,7 @@
 import { Widget } from "scripting"
 import { getDashboardLanguage, localize, setLocalizationPreference } from "../utils/localization"
 import type {
+  ProviderId,
   QuotaSnapshot,
   SubscriptionAccount,
 } from "../models/types"
@@ -20,7 +21,7 @@ import {
   isWidgetRefreshing,
 } from "../services/refresh_service"
 import { effectiveWidgetStyle } from "../utils/widget_progress_style"
-import { buildWidgetMetric } from "./metric_data"
+import { buildWidgetMetric, formatWidgetMoney } from "./metric_data"
 import { orderWidgetAccountsByParameter, parseWidgetParameter } from "./account_binding"
 import { getWidgetStatusOrUpdateTime } from "./refresh_planner"
 import {
@@ -29,6 +30,7 @@ import {
 } from "../utils/theme"
 import type {
   WidgetAccountData,
+  WidgetMetric,
   WidgetQuotaItem,
   WidgetRenderData,
 } from "./types"
@@ -37,6 +39,7 @@ import {
   getAccountDisplayTitle,
   shortenQuotaWindowName,
 } from "./utils"
+import { formatCompactTokenCount } from "../utils/token_format"
 
 /**
  * 判定一个额度项是否产生了实际消耗
@@ -92,6 +95,52 @@ export function selectTopWidgetQuotas(
   })
 
   return indexed.slice(0, maxCount).map((item) => item.q)
+}
+
+/**
+ * 快照 usageSummary → 用量类小组件指标（复用 balance / count / spend 现有 kind，不新增配色）：
+ * - sub2api 站长账号：今日 token（count，1.2M/3.4K）+ 今日费用（spend，$ 1 位小数）
+ * - sub2api sk- 网关模式：仅今日 token
+ * 钱包余额由 windows 里的 wallet 窗口（balance）提供，三者按 余额 → 今日 token → 今日费用 排序。
+ */
+function buildUsageMetricQuotas(
+  provider: ProviderId,
+  snapshot: QuotaSnapshot | null
+): WidgetQuotaItem[] {
+  const summary = snapshot?.usageSummary
+  if (!summary) return []
+  const items: WidgetQuotaItem[] = []
+  const pushMetric = (id: string, metric: WidgetMetric) => {
+    items.push({
+      id,
+      name: metric.title,
+      usedPercentage: 0,
+      remainingPercentage: 100,
+      isExhausted: false,
+      isUnlimited: false,
+      metric,
+    })
+  }
+  if (summary.todayTokens !== undefined && (provider === "sub2apiUser" || provider === "sub2api")) {
+    const title = localize("今日 token")
+    pushMetric(`${provider}.todayTokens`, {
+      id: `${provider}.todayTokens`,
+      kind: "count",
+      title,
+      value: formatCompactTokenCount(summary.todayTokens),
+    })
+  }
+  if (provider === "sub2apiUser" && summary.todayCost !== undefined) {
+    const title = localize("今日费用")
+    pushMetric(`${provider}.todayCost`, {
+      id: `${provider}.todayCost`,
+      kind: "spend",
+      title,
+      currency: "USD",
+      value: formatWidgetMoney(summary.todayCost, "USD"),
+    })
+  }
+  return items
 }
 
 /**
@@ -180,6 +229,9 @@ export function buildWidgetAccountData(
       metric: buildWidgetMetric(w, name, resetCountdownText),
     }
   })
+
+  // 今日 token / 今日费用（来自快照 usageSummary，追加在钱包/配额指标之后）
+  rawQuotas.push(...buildUsageMetricQuotas(acc.provider, snapshot))
 
   // 当供应商指标数量超过 5 个时，至多显示 5 个并优先展示有消耗的进度条
   const quotas = selectTopWidgetQuotas(rawQuotas, 5)

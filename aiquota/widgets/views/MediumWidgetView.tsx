@@ -17,7 +17,7 @@ import { WidgetUpdatedFooter } from "../components/WidgetUpdatedFooter"
 import { ProviderIconView } from "../../components/ProviderIconView"
 import { MultiQuotaAdaptiveList } from "../components/MultiQuotaAdaptiveList"
 import { WidgetMetricBody } from "../components/WidgetMetricBody"
-import { getWidgetMetricLayout } from "../metric_data"
+import { getWidgetMetricLayout, isUsageMetricLayout } from "../metric_data"
 import { WidgetQuotaStatusDot } from "../components/WidgetQuotaStatusDot"
 import type { WidgetAccountData } from "../types"
 
@@ -39,7 +39,12 @@ export function MediumAccountCard(props: {
   const statusColor = widgetStatusColor(account.statusColor, account.worstUsedPercentage)
   const quotaCount = account.quotas.length
   const metricLayout = getWidgetMetricLayout(account)
-  const layout = standalone || metricLayout.currencyMetrics ? metricLayout : undefined
+  // 单卡（独立中号）或纯用量/余额指标集（如 sub2api 站长账号）统一走指标列表，
+  // 其余多卡拼接卡片保持原有的多配额进度条列表。
+  const layout =
+    standalone || metricLayout.currencyMetrics || isUsageMetricLayout(metricLayout.metrics)
+      ? metricLayout
+      : undefined
   const hasPrimary = Boolean(layout?.primary || layout?.currencyMetrics)
 
   // 根据不同容器高度自适应调整进度条高度与字号

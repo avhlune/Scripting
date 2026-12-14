@@ -18,6 +18,7 @@ import {
 import {
   AccountQuotaState,
   QuotaSnapshot,
+  QuotaUsageSummary,
   QuotaWindow,
   WalletBalance,
   SubscriptionAccount,
@@ -25,6 +26,7 @@ import {
 import { getProviderMeta, localizeAccountName } from "../utils/providers_catalog"
 import {
   formatFailureDescription,
+  formatMoney,
   formatPeriodBadgeText,
   formatRelativeCountdown,
   formatShortDateTime,
@@ -42,6 +44,7 @@ import {
   formatAccountTypeBadge,
   maskIdentity,
 } from "../utils/theme"
+import { formatCompactTokenCount } from "../utils/token_format"
 import { dashboardQuotaColor, useDashboardMetricAnimation } from "../utils/dashboard_metric_animation"
 import { DashboardQuotaProgress } from "./DashboardQuotaProgress"
 import { ProviderIconView } from "./ProviderIconView"
@@ -230,6 +233,11 @@ export function AccountQuotaRow(props: {
             </VStack>
           ) : null}
 
+          {/* 模块 A2：今日 token / 今日费用 / 累计用量（sub2api 站长账号与 sk- 网关模式） */}
+          {snapshot.usageSummary ? (
+            <UsageSummaryTile summary={snapshot.usageSummary} />
+          ) : null}
+
           {/* 模块 B：周期订阅限流与配额进度条 */}
           {quotaWindows.length > 0 ? (
             <VStack
@@ -416,6 +424,81 @@ function AccountHealthIndicator(props: { snapshot?: QuotaSnapshot; isEnglish: bo
         {text}
       </Text>
     </HStack>
+  )
+}
+
+function UsageSummaryTile(props: { summary: QuotaUsageSummary }) {
+  const { summary } = props
+  const metrics = useDashboardMetricAnimation({
+    todayTokens: summary.todayTokens,
+    todayCost: summary.todayCost,
+    totalTokens: summary.totalTokens,
+    totalCost: summary.totalCost,
+  }, "counter")
+
+  const headline: { label: string; value: string }[] = []
+  if (summary.todayTokens !== undefined) {
+    headline.push({
+      label: "今日 token",
+      value: formatCompactTokenCount(summary.todayTokens),
+    })
+  }
+  if (summary.todayCost !== undefined) {
+    headline.push({ label: "今日费用", value: formatMoney(summary.todayCost, "USD") })
+  }
+  if (summary.todayRequests !== undefined) {
+    headline.push({ label: "今日请求", value: String(Math.round(summary.todayRequests)) })
+  }
+
+  const totals: string[] = []
+  if (summary.totalTokens !== undefined) {
+    totals.push(`${localize("累计 token")} ${formatCompactTokenCount(summary.totalTokens)}`)
+  }
+  if (summary.totalCost !== undefined) {
+    totals.push(`${localize("累计消耗")} ${formatMoney(summary.totalCost, "USD")}`)
+  }
+
+  if (headline.length === 0 && totals.length === 0) return null
+
+  return (
+    <VStack
+      {...metrics.lifecycle}
+      alignment="leading"
+      spacing={6}
+      padding={12}
+      frame={{ maxWidth: "infinity", alignment: "leading" }}
+      background={
+        <RoundedRectangle
+          cornerRadius={12}
+          style="continuous"
+          fill="quaternarySystemFill"
+        />
+      }
+    >
+      <HStack alignment="center" spacing={6}>
+        <Image systemName="chart.line.uptrend.xyaxis" font="caption" foregroundStyle="accentColor" />
+        <Text font="caption2" fontWeight="semibold" foregroundStyle="secondaryLabel">
+          {localize("今日用量")}
+        </Text>
+      </HStack>
+      <HStack alignment="top" spacing={10} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+        {headline.map(({ label, value }) => (
+          <VStack key={label} alignment="leading" spacing={1} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+            <Text font="caption2" foregroundStyle="secondaryLabel" lineLimit={1} minScaleFactor={0.8}>
+              {localize(label)}
+            </Text>
+            <Text font="subheadline" fontWeight="semibold" foregroundStyle="label" monospacedDigit={true} lineLimit={1} minScaleFactor={0.7}>
+              {value}
+            </Text>
+          </VStack>
+        ))}
+      </HStack>
+      {totals.length > 0 ? (
+        <Text font="caption2" foregroundStyle="secondaryLabel" lineLimit={2}>
+          {totals.join(" · ")}
+        </Text>
+      ) : null}
+    </VStack>
   )
 }
 
