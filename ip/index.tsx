@@ -42,7 +42,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.0.14"
+const APP_VERSION = "1.0.16"
 const IPAPI_SITE_URL = "https://ipapi.is/"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
@@ -294,7 +294,7 @@ function SubConfigView() {
       >
         <Section
           header={<Text>订阅链接</Text>}
-          footer={<Text>机场名、总量、已用、到期都从订阅响应头自动读取。配置后显示在中号卡片底栏。</Text>}
+          footer={<Text>机场名、总量、已用、到期都从订阅响应头自动读取。配置后显示在中号卡片底栏。订阅每日零点后自动拉取一次（机场限频保护），不随小组件刷新按钮更新；此处保存会立即强制拉一次。</Text>}
         >
           <TextField title="订阅 URL" value={url} onChanged={setUrl} />
           <TextField title="机场名（留空自动读）" value={name} onChanged={setName} />
@@ -377,7 +377,7 @@ export default function ConfigView() {
   const preview = async (family: string) => {
     await Promise.all([
       refreshIpData().catch(() => null),
-      subOn ? refreshSubData().catch(() => null) : Promise.resolve(null),
+      subOn ? refreshSubData(true).catch(() => null) : Promise.resolve(null),
     ])
     await Widget.preview({ family: family as any })
   }

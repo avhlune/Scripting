@@ -1,8 +1,8 @@
 import { AppIntentManager, AppIntentProtocol, Widget } from "scripting"
 import { refreshIpData } from "./ipcard"
-import { refreshSubData, hasSubConfigured } from "./sub"
 
-/** 卡片右上角刷新：并行刷新 IP 与机场订阅，再重绘 */
+
+/** 卡片右上角刷新：只刷 IP；机场订阅每日零点自动拉一次，不跟按钮走 */
 export const RefreshWidgetIntent = AppIntentManager.register({
   name: "RefreshIpWidget",
   protocol: AppIntentProtocol.AppIntent,
@@ -10,7 +10,6 @@ export const RefreshWidgetIntent = AppIntentManager.register({
     try {
       await Promise.all([
         refreshIpData().catch(() => null),
-        hasSubConfigured() ? refreshSubData().catch(() => null) : Promise.resolve(null),
       ])
     } finally {
       Widget.reloadAll()

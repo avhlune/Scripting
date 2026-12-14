@@ -1,7 +1,7 @@
 import { Widget } from "scripting"
 import { IpCard } from "./cards"
 import { getIpData, refreshIpData } from "./ipcard"
-import { getSubData, refreshSubData, hasSubConfigured } from "./sub"
+import { getSubData, refreshSubData, hasSubConfigured, subFetchedToday } from "./sub"
 import { SubCardData } from "./types"
 
 // 刷新节奏与超时保护
@@ -53,7 +53,8 @@ async function main() {
     const cachedList = cachedSub ? [cachedSub.primary, cachedSub.secondary].filter(Boolean) : []
 
     const needIp = !(cachedIp.ok && isFresh(cachedIp.updatedAt))
-    const needSub = wide && subOn && !cachedList.every((d) => d && d.ok && isFresh(d.updatedAt))
+    // 订阅不跟刷新按钮走：只在「今天还没拉过」时随渲染自动拉一次（零点后首次渲染触发）
+    const needSub = wide && subOn && !subFetchedToday()
 
     if (!needIp && !needSub) {
       Widget.present(

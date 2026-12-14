@@ -335,7 +335,43 @@ function refreshSlotWithBudget(slot: SubSlot, ms: number): Promise<SubCardData> 
 }
 
 /** 并行刷新全部已配置订阅（各自缓存、各自 6 秒超时，整体不超过 8 秒） */
-export async function refreshSubData(): Promise<SubPair> {
+const SUB_FETCH_DATE_KEY = "ipw_sub_fetch_date"
+const SUB_FETCH_DATE_FILE = FileManager.appGroupDocumentsDirectory + "/ipw_sub_fetch_date.txt"
+
+/** 今天是否已经自动拉取过机场订阅（每日一次刷新的兜底标记） */
+export function subFetchedToday(): boolean {
+  const tk = todayKey()
+  if (!tk) return false
+  try {
+    const s1 = Storage.get<string>(SUB_FETCH_DATE_KEY, { shared: true }) || Storage.get<string>(SUB_FETCH_DATE_KEY) || ""
+    if (s1 === tk) return true
+  } catch {}
+  try {
+    if (FileManager.existsSync(SUB_FETCH_DATE_FILE)) {
+      return (FileManager.readAsStringSync(SUB_FETCH_DATE_FILE) || "").trim() === tk
+    }
+  } catch {}
+  return false
+}
+
+function markSubFetchedToday() {
+  const tk = todayKey()
+  try { FileManager.writeAsStringSync(SUB_FETCH_DATE_FILE, tk) } catch {}
+  try {
+    Storage.set(SUB_FETCH_DATE_KEY, tk, { shared: true })
+    Storage.set(SUB_FETCH_DATE_KEY, tk)
+  } catch {}
+}
+
+export async function refreshSubData(force = false): Promise<SubPair> {
+  const slots = configuredSubSlots()
+  if (!slots.length) return { primary: null, secondary: null }
+  // 自动刷新每日仅一次：零点后首次渲染拉取，当天其余渲染直接读缓存（机场限频保护）
+  if (!force && subFetchedToday()) return getSubData()
+  const list = await Promise.all(slots.map((s) => refreshSlotWithBudget(s, SUB_TOTAL_BUDGET_MS)))
+  if (!force) markSubFetchedToday()
+  return toPair(list)
+}
   const slots = configuredSubSlots()
   if (!slots.length) return { primary: null, secondary: null }
   const list = await Promise.all(slots.map((s) => refreshSlotWithBudget(s, SUB_TOTAL_BUDGET_MS)))
