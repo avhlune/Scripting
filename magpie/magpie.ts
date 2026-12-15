@@ -366,13 +366,6 @@ const WB_FILE_CACHE_PATH =
   FileManager.appGroupDocumentsDirectory + "/mgp_wbquota_cache.json"
 const QUOTAS_PATH = "/api/usage/quotas"
 
-// 「今日新增」基线：签到积分会加进账号总额度，用跨天的额度差值反推
-const WB_GAIN_KEY = "dashboard_kit_wb_gain_base_v1"
-function dayKey(d: Date): string {
-  const p = (x: number) => String(x).padStart(2, "0")
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
-
 const WB_KEYCHAIN_KEY = "mgp_wbquota_data"
 
 /**
@@ -568,8 +561,6 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
     let count = 0
     let enabledCount = 0
     let allRemain = 0   // 全部账号的剩余，给底栏「总积分」
-    const enabledUsers: string[] = []
-    const curLimits: Record<string, number> = {}
     for (const a of accts) {
       const wins = Array.isArray(a?.windows) ? a.windows : []
       const w =
@@ -587,8 +578,6 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       const isOn = enabledMap.get(String(a?.user || "")) !== false
       if (!isOn) continue
       enabledCount += 1
-      enabledUsers.push(String(a?.user || ""))
-      curLimits[String(a?.user || "")] = limit
       total += limit
       used += amount
       remain += left
@@ -614,57 +603,6 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       }
     } catch {}
 
-    // 今日新增：按账号记基线（baseMap = 当天 0 点入账前各账号额度）。
-    // 签到/任务积分会加进账号额度，逐账号差值求和就是今日入账；
-    // 启用状态或接口抖动只影响单个账号，不再整体清零。
-    let gained = 0
-    try {
-      const todayStr = dayKey(new Date())
-      const raw = Keychain.contains(WB_GAIN_KEY) ? Keychain.get(WB_GAIN_KEY) || "" : ""
-      const st: any = raw ? JSON.parse(raw) : null
-      const curTotal = Math.round(total)
-      const isMap = (v: any) => v && typeof v === "object" && !Array.isArray(v)
-      let baseMap: Record<string, number> = {}
-      let aggBase: number | null = null
-      let prevGained = 0
-      if (st && st.date === todayStr) {
-        prevGained = Number(st.gained) || 0
-        if (isMap(st.baseMap)) baseMap = st.baseMap
-        if (typeof st.aggBase === "number") aggBase = st.aggBase
-        else if (typeof st.base === "number") aggBase = st.base
-      } else if (st) {
-        // 跨天：昨天最后一次记录的逐账号额度 = 今天的基线
-        if (isMap(st.limits)) baseMap = st.limits
-        else if (isMap(st.baseMap)) baseMap = st.baseMap
-      }
-      let delta = 0
-      let covered = 0
-      for (const u of Object.keys(curLimits)) {
-        const b = baseMap[u]
-        if (typeof b === "number") {
-          delta += Math.max(0, curLimits[u] - b)
-          covered += 1
-        }
-      }
-      if (covered > 0) {
-        gained = Math.max(prevGained, Math.round(delta))
-      } else if (aggBase != null) {
-        // 老版本只有聚合基线：当天先用总额差兜底
-        gained = Math.max(prevGained, Math.max(0, curTotal - Math.round(aggBase)))
-      } else {
-        gained = prevGained
-      }
-      // 今天新启用/新出现的账号：以当前额度为基线入账 0，避免把存量额度算成新增
-      const merged: Record<string, number> = { ...baseMap }
-      for (const u of Object.keys(curLimits)) {
-        if (typeof merged[u] !== "number") merged[u] = curLimits[u]
-      }
-      Keychain.set(
-        WB_GAIN_KEY,
-        JSON.stringify({ date: todayStr, baseMap: merged, limits: curLimits, aggBase, gained }),
-        { accessibility: "first_unlock_this_device" },
-      )
-    } catch {}
 
     const pct = total > 0 ? Math.max(0, Math.min(100, (remain / total) * 100)) : 0
     const data: MetricBalanceData = {
@@ -679,8 +617,7 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
           : String(Math.round(todayUsed * 10) / 10),
       subLabel2: "已用",
       subValue2: fmtInt(used),
-      gain: gained,
-      footerLeft: `今日新增 +${fmtInt(gained)} · ${enabledCount}/${count} 启用`,
+      footerLeft: `总积分 ${fmtInt(allRemain)} · ${enabledCount}/${count} 启用`,
       updatedAt: new Date().toISOString(),
     }
     saveWbQuotaData(data)

@@ -41,8 +41,6 @@ export interface MetricBalanceData {
   subValue1: string
   subLabel2: string
   subValue2: string
-  /** WorkBuddy：今日签到/入账新增的积分（跨天额度差值算出） */
-  gain?: number
   footerLeft: string
   updatedAt: string
 }
