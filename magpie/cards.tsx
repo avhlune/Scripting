@@ -184,6 +184,8 @@ export function MetricBalanceCard({
   const wide = widgetFamily === "systemMedium" || widgetFamily === "systemLarge"
   const pColor = remainColor(data.progressPct)
   const isWorkBuddy = data.serviceId === "workbuddy"
+  const isRaccoon = data.serviceId === "raccoon"
+  const isQuota = isWorkBuddy || isRaccoon
   const isMagpie = data.serviceId === "magpie"
   const mainNumColor = isMagpie ? THEME.purple : THEME.green
   const pctText = `${Math.round(data.progressPct * 10) / 10}%`
@@ -194,14 +196,14 @@ export function MetricBalanceCard({
     const extraRows = parseFooterRows(data)
     const detailRows: { label: string; value: string; color?: any }[] = [
       {
-        label: data.subLabel1 || (isWorkBuddy ? "今日" : "请求"),
+        label: data.subLabel1 || (isQuota ? "今日" : "请求"),
         value: data.subValue1 || "--",
-        color: isWorkBuddy ? THEME.green : THEME.blue,
+        color: isQuota ? THEME.green : THEME.blue,
       },
       {
-        label: data.subLabel2 || (isWorkBuddy ? "已用" : "成功率"),
+        label: data.subLabel2 || (isQuota ? "已用" : "成功率"),
         value: data.subValue2 || "--",
-        color: isWorkBuddy ? THEME.orange : THEME.green,
+        color: isQuota ? THEME.orange : THEME.green,
       },
       ...extraRows,
     ]
@@ -220,7 +222,7 @@ export function MetricBalanceCard({
             iconColor={data.iconColor}
             iconImage={data.iconImage}
             svgCode={data.svgCode}
-            size={isWorkBuddy ? 17 : 15}
+            size={isQuota ? 17 : 15}
           />
           <Text
             font={13}
@@ -350,7 +352,7 @@ export function MetricBalanceCard({
           iconColor={data.iconColor}
           iconImage={data.iconImage}
           svgCode={data.svgCode}
-          size={isWorkBuddy ? 16 : 15}
+          size={isQuota ? 16 : 15}
         />
         <Text
           font={12.5}
@@ -420,12 +422,12 @@ export function MetricBalanceCard({
       <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity" }}>
         <HStack spacing={3} alignment="center">
           <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1}>
-            {data.subLabel1 || (isWorkBuddy ? "今日" : "请求")}
+            {data.subLabel1 || (isQuota ? "今日" : "请求")}
           </Text>
           <Text
             font={10}
             fontWeight="bold"
-            foregroundStyle={isWorkBuddy ? THEME.green : THEME.blue}
+            foregroundStyle={isQuota ? THEME.green : THEME.blue}
             monospacedDigit
             lineLimit={1}
             minScaleFactor={0.7}
@@ -436,12 +438,12 @@ export function MetricBalanceCard({
         <Spacer minLength={4} />
         <HStack spacing={3} alignment="center">
           <Text font={9.5} foregroundStyle={THEME.dim} lineLimit={1}>
-            {data.subLabel2 || (isWorkBuddy ? "已用" : "成功率")}
+            {data.subLabel2 || (isQuota ? "已用" : "成功率")}
           </Text>
           <Text
             font={10}
             fontWeight="bold"
-            foregroundStyle={isWorkBuddy ? THEME.orange : THEME.green}
+            foregroundStyle={isQuota ? THEME.orange : THEME.green}
             monospacedDigit
             lineLimit={1}
             minScaleFactor={0.7}

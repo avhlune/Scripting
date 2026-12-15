@@ -1,5 +1,10 @@
 import { AppIntentManager, AppIntentProtocol, Widget } from "scripting"
-import { hasMagpieConfigured, refreshMagpieData, refreshMagpieWorkBuddyData } from "./magpie"
+import {
+  hasMagpieConfigured,
+  refreshMagpieData,
+  refreshMagpieWorkBuddyData,
+  refreshMagpieRaccoonData,
+} from "./magpie"
 
 /** 卡片右上角刷新：按看板刷新对应数据，再重绘 */
 export const RefreshWidgetIntent = AppIntentManager.register({
@@ -9,12 +14,14 @@ export const RefreshWidgetIntent = AppIntentManager.register({
     try {
       if (!hasMagpieConfigured()) return
       const id = (serviceId || "").trim().toLowerCase()
-      if (id === "workbuddy") await refreshMagpieWorkBuddyData().catch(() => null)
+      if (id === "raccoon" || id === "小浣熊") await refreshMagpieRaccoonData().catch(() => null)
+      else if (id === "workbuddy") await refreshMagpieWorkBuddyData().catch(() => null)
       else if (id === "magpie") await refreshMagpieData().catch(() => null)
       else
         await Promise.all([
           refreshMagpieData().catch(() => null),
           refreshMagpieWorkBuddyData().catch(() => null),
+          refreshMagpieRaccoonData().catch(() => null),
         ])
     } finally {
       Widget.reloadAll()

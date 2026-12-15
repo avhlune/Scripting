@@ -10,6 +10,12 @@ export const WORKBUDDY_ICON_IMAGE = loadIcon(
   "assets/workbuddy-icon-dark.png",
 )
 
+// 商汤小浣熊图标
+export const RACCOON_ICON_IMAGE = loadIcon(
+  "assets/raccoon-icon.png",
+  "assets/raccoon-icon-dark.png",
+)
+
 function loadIcon(relLight: string, relDark?: string) {
   try {
     const base = Script.directory
@@ -23,7 +29,7 @@ function loadIcon(relLight: string, relDark?: string) {
 }
 
 export interface MetricBalanceData {
-  serviceId: "workbuddy" | "magpie"
+  serviceId: "workbuddy" | "magpie" | "raccoon"
   brandTitle: string
   brandTitleColor?: any
   wordmarkImage?: any
@@ -62,6 +68,23 @@ export const DEFAULT_MAGPIE_WORKBUDDY: MetricBalanceData = {
   updatedAt: new Date().toISOString(),
 }
 
+// 商汤小浣熊积分看板：数据来自 Magpie 网关的 /api/usage/quotas（raccoon 账号合计）
+export const DEFAULT_RACCOON: MetricBalanceData = {
+  serviceId: "raccoon",
+  brandTitle: "小浣熊",
+  iconImage: RACCOON_ICON_IMAGE,
+  statusText: "就绪",
+  mainLabel: "积分剩余",
+  mainValue: "--",
+  progressPct: 0,
+  subLabel1: "账号",
+  subValue1: "--",
+  subLabel2: "已用",
+  subValue2: "--",
+  footerLeft: "Magpie 网关",
+  updatedAt: new Date().toISOString(),
+}
+
 // Magpie API 网关今日用量看板 —— 用户自行填写管理台链接，凭据只存本机 Keychain
 export const DEFAULT_MAGPIE: MetricBalanceData = {
   serviceId: "magpie",
@@ -85,4 +108,5 @@ export const DEFAULT_MAGPIE: MetricBalanceData = {
 export const WIDGET_OPTIONS = [
   { id: "magpie", name: "Magpie", desc: "今日 Tokens、缓存命中率、请求数、成功率与费用", defaultFamily: "systemMedium" },
   { id: "workbuddy", name: "WorkBuddy", desc: "账号池剩余积分、今日消耗、已用与启用数", defaultFamily: "systemSmall" },
+  { id: "raccoon", name: "小浣熊", desc: "商汤小浣熊积分剩余、今日消耗、已用与启用数", defaultFamily: "systemSmall" },
 ]

@@ -8,7 +8,7 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
 
 ## Magpie
 
-Magpie 网关今日用量、WorkBuddy 积分。
+Magpie 网关今日用量、WorkBuddy 与商汤小浣熊积分。
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/magpie.scripting
 

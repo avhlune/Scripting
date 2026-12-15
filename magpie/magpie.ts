@@ -1,4 +1,4 @@
-import { DEFAULT_MAGPIE, DEFAULT_MAGPIE_WORKBUDDY, WORKBUDDY_ICON_IMAGE, MetricBalanceData } from "./types"
+import { DEFAULT_MAGPIE, DEFAULT_MAGPIE_WORKBUDDY, DEFAULT_RACCOON, WORKBUDDY_ICON_IMAGE, RACCOON_ICON_IMAGE, MetricBalanceData } from "./types"
 import { fetchWithTimeout } from "./http"
 
 // ============================================================
@@ -448,13 +448,15 @@ export function getMagpieWorkBuddyData(): MetricBalanceData {
  * 剩余 = limit - amount，整体百分比按「剩余合计 / 额度合计」加权。
  */
 const WB_LOGINS_CACHE_KEY = "mgp_wb_logins_cache"
+const RACCOON_LOGINS_CACHE_KEY = "mgp_raccoon_logins_cache"
 const WB_LOGINS_TTL = 5 * 60 * 1000
 
-/** 读 WorkBuddy 各账号的开启状态，带缓存。返回 user -> on */
-async function loadEnabledMap(base: string, cookie: string): Promise<Map<string, boolean>> {
+/** 读各账号的开启状态，带缓存。返回 user -> on（providerId 默认 workbuddy） */
+async function loadEnabledMap(base: string, cookie: string, providerId = "workbuddy"): Promise<Map<string, boolean>> {
+  const cacheKey = providerId === "workbuddy" ? WB_LOGINS_CACHE_KEY : RACCOON_LOGINS_CACHE_KEY
   let cached: any = null
   try {
-    cached = Storage.get<any>(WB_LOGINS_CACHE_KEY, { shared: true }) || Storage.get<any>(WB_LOGINS_CACHE_KEY)
+    cached = Storage.get<any>(cacheKey, { shared: true }) || Storage.get<any>(cacheKey)
   } catch {}
   if (cached && cached.map && Date.now() - (cached.at || 0) < WB_LOGINS_TTL) {
     return new Map(Object.entries(cached.map as Record<string, boolean>))
@@ -471,7 +473,7 @@ async function loadEnabledMap(base: string, cookie: string): Promise<Map<string,
     )
     if (res.ok) {
       const j: any = await res.json().catch(() => null)
-      const prov = (j?.providers || []).find((x: any) => x?.id === "workbuddy")
+      const prov = (j?.providers || []).find((x: any) => x?.id === providerId)
       const logins = prov?.account?.logins || []
       const map: Record<string, boolean> = {}
       for (const l of logins) {
@@ -479,8 +481,8 @@ async function loadEnabledMap(base: string, cookie: string): Promise<Map<string,
       }
       if (Object.keys(map).length > 0) {
         try {
-          Storage.set(WB_LOGINS_CACHE_KEY, { at: Date.now(), map }, { shared: true })
-          Storage.set(WB_LOGINS_CACHE_KEY, { at: Date.now(), map })
+          Storage.set(cacheKey, { at: Date.now(), map }, { shared: true })
+          Storage.set(cacheKey, { at: Date.now(), map })
         } catch {}
         return new Map(Object.entries(map))
       }
@@ -627,4 +629,199 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
     return saveState("连接失败", "检查网络或 Magpie 地址")
   }
   return getMagpieWorkBuddyData()
+}
+
+// ═════════════════════════════════════════════════════════════════
+// 商汤小浣熊账号积分（数据来自 /api/usage/quotas 的 raccoon）
+// ═════════════════════════════════════════════════════════════════
+export const MAGPIE_RC_CACHE_KEY = "mgp_magpie_rc_cache_v1"
+
+const RC_FILE_CACHE_PATH =
+  FileManager.appGroupDocumentsDirectory + "/mgp_rcquota_cache.json"
+
+const RC_KEYCHAIN_KEY = "mgp_rcquota_data"
+
+function isRaccoonData(d: any): boolean {
+  return !!d && (d.brandTitle === "小浣熊" || d.brandTitle === "商汤小浣熊")
+}
+
+/** 三条通道同时写：Storage（共享/本地）、App Group 文件、Keychain。 */
+function saveRcQuotaData(d: MetricBalanceData) {
+  const json = JSON.stringify(d)
+  try {
+    Storage.set(MAGPIE_RC_CACHE_KEY, d, { shared: true })
+    Storage.set(MAGPIE_RC_CACHE_KEY, d)
+  } catch {}
+  try {
+    FileManager.writeAsStringSync(RC_FILE_CACHE_PATH, json)
+  } catch {}
+  try {
+    Keychain.set(RC_KEYCHAIN_KEY, json, { accessibility: "first_unlock_this_device" })
+  } catch {}
+}
+
+/** 读取缓存的小浣熊积分汇总（小组件渲染用，不打网络）。 */
+export function getMagpieRaccoonData(): MetricBalanceData {
+  let best: MetricBalanceData | null = null
+  const newest = (a: MetricBalanceData, b: MetricBalanceData) =>
+    (Date.parse(b.updatedAt || "") || 0) > (Date.parse(a.updatedAt || "") || 0) ? b : a
+  try {
+    const d =
+      Storage.get<MetricBalanceData>(MAGPIE_RC_CACHE_KEY, { shared: true }) ||
+      Storage.get<MetricBalanceData>(MAGPIE_RC_CACHE_KEY)
+    if (isRaccoonData(d)) best = d
+  } catch {}
+  try {
+    if (FileManager.existsSync(RC_FILE_CACHE_PATH)) {
+      const raw = FileManager.readAsStringSync(RC_FILE_CACHE_PATH)
+      if (raw) {
+        const f = JSON.parse(raw)
+        if (isRaccoonData(f)) best = best ? newest(best, f) : f
+      }
+    }
+  } catch {}
+  try {
+    if (Keychain.contains(RC_KEYCHAIN_KEY)) {
+      const raw = Keychain.get(RC_KEYCHAIN_KEY) || ""
+      if (raw) {
+        const k = JSON.parse(raw)
+        if (isRaccoonData(k)) best = best ? newest(best, k) : k
+      }
+    }
+  } catch {}
+
+  // 图标是 UI 对象，JSON 序列化后会丢，读回来时用常量补上
+  return best
+    ? { ...DEFAULT_RACCOON, ...best, iconImage: RACCOON_ICON_IMAGE }
+    : DEFAULT_RACCOON
+}
+
+/** 上海时区的今天 YYYY-MM-DD */
+function shanghaiToday(): string {
+  return new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+
+/**
+ * 汇总 Magpie 里所有小浣熊账号的积分：
+ * 每个账号优先取 Credits（总积分池），没有就退回 Total credits / Extra credits / Daily pool。
+ * 剩余 = limit - amount，整体百分比按「剩余合计 / 额度合计」加权。
+ */
+export async function refreshMagpieRaccoonData(): Promise<MetricBalanceData | null> {
+  const settings = getMagpieSettings()
+  const base = normalizeBase(settings.endpoint || "")
+  const apiKey = (settings.apiKey || "").trim()
+  const prev = getMagpieRaccoonData()
+  const keepPrev = (status: string) =>
+    prev.mainValue && prev.mainValue !== "--"
+      ? { ...prev, statusText: status, updatedAt: prev.updatedAt }
+      : null
+
+  const saveState = (statusText: string, footerLeft: string) => {
+    const d: MetricBalanceData = {
+      ...DEFAULT_RACCOON,
+      statusText,
+      footerLeft,
+      updatedAt: new Date().toISOString(),
+    }
+    saveRcQuotaData(d)
+    return d
+  }
+
+  if (!base || !apiKey) return saveState("未配置", "先配上面的 Magpie 网关")
+
+  const cookie = await resolveSessionCookie(base, apiKey)
+
+  try {
+    const [res, enabledMap] = await Promise.all([
+      fetchWithTimeout(
+        `${base}${QUOTAS_PATH}`,
+        {
+          method: "GET",
+          headers: { Accept: "application/json", Cookie: cookie },
+          allowInsecureRequest: base.startsWith("http://"),
+        },
+        5000,
+      ),
+      loadEnabledMap(base, cookie, "raccoon").catch(() => new Map<string, boolean>()),
+    ])
+
+    if (!res.ok) {
+      const st = Number(res?.status ?? 0)
+      if (st === 401 || (st >= 300 && st < 400)) clearCachedCookie()
+      if (st === 401) return saveState("密钥无效", "检查 Magpie 的 k 值")
+      if (st >= 300 && st < 400) return saveState("被网关拦截", "前置网关要求登录")
+      return saveState(`接口错误 ${st}`, "Magpie 接口异常")
+    }
+
+    const list: any = await res.json().catch(() => null)
+    const rows = Array.isArray(list) ? list : []
+    const accts = rows.filter((p: any) => {
+      const id = String(p?.provider || "").toLowerCase()
+      return id === "raccoon" || id.includes("raccoon") || String(p?.name || "").includes("小浣熊")
+    })
+
+    let remain = 0
+    let total = 0
+    let used = 0
+    let count = 0
+    let enabledCount = 0
+    const today = shanghaiToday()
+    let todayUsed = 0
+    for (const a of accts) {
+      const wins = Array.isArray(a?.windows) ? a.windows : []
+      const w =
+        wins.find((x: any) => String(x?.name || "") === "Credits") ||
+        wins.find((x: any) => String(x?.name || "") === "Total credits") ||
+        wins.find((x: any) => String(x?.name || "") === "Extra credits") ||
+        wins.find((x: any) => String(x?.name || "") === "Daily pool") ||
+        wins.find((x: any) => n(x?.limit) > 0)
+      if (!w) continue
+      const limit = n(w.limit)
+      if (!(limit > 0)) continue
+      const amount = w.amount != null ? n(w.amount) : (limit * n(w.used)) / 100
+      const left = Math.max(0, limit - amount)
+      count += 1
+      // 没在 providers 里出现过的账号按「开启」处理，避免接口异常时整块归零
+      const isOn = enabledMap.get(String(a?.user || "")) !== false
+      if (!isOn) continue
+      enabledCount += 1
+      total += limit
+      used += amount
+      remain += left
+
+      const days = Array.isArray(a?.daily?.days) ? a.daily.days : []
+      for (const d of days) {
+        if (String(d?.day || "") === today) todayUsed += n(d?.used)
+      }
+    }
+    if (!count) {
+      const kept = keepPrev("刷新失败")
+      if (kept) return kept
+      return saveState("无账号数据", "Magpie 里没找到小浣熊账号")
+    }
+
+    const pct = total > 0 ? Math.max(0, Math.min(100, (remain / total) * 100)) : 0
+    const data: MetricBalanceData = {
+      ...DEFAULT_RACCOON,
+      statusText: "在线",
+      mainValue: fmtInt(remain),
+      progressPct: Math.round(pct * 10) / 10,
+      subLabel1: "今日",
+      subValue1:
+        todayUsed >= 100
+          ? fmtInt(todayUsed)
+          : String(Math.round(todayUsed * 10) / 10),
+      subLabel2: "已用",
+      subValue2: fmtInt(used),
+      footerLeft: `${enabledCount}/${count} 启用`,
+      updatedAt: new Date().toISOString(),
+    }
+    saveRcQuotaData(data)
+    return data
+  } catch (e) {
+    console.log("Magpie 小浣熊刷新失败:", e)
+    const kept = keepPrev("连接失败")
+    if (kept) return kept
+    return saveState("连接失败", "检查网络或 Magpie 地址")
+  }
 }

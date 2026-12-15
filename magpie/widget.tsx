@@ -5,6 +5,8 @@ import {
   refreshMagpieData,
   getMagpieWorkBuddyData,
   refreshMagpieWorkBuddyData,
+  getMagpieRaccoonData,
+  refreshMagpieRaccoonData,
   hasMagpieConfigured,
 } from "./magpie"
 
@@ -12,9 +14,10 @@ const REFRESH_INTERVAL_MINUTES = 30
 const FRESH_TTL_MS = 5 * 60 * 1000
 const DEADLINE_MS = 7000
 
-/** 参数：magpie / workbuddy（支持中文别名）；留空时中号 Magpie、小号 WorkBuddy */
-function resolveId(family: string): "magpie" | "workbuddy" {
+/** 参数：magpie / workbuddy / raccoon（支持中文别名）；留空时中号 Magpie、小号 WorkBuddy */
+function resolveId(family: string): "magpie" | "workbuddy" | "raccoon" {
   const p = String(Widget.parameter || "").trim().toLowerCase()
+  if (p.includes("raccoon") || p.includes("小浣熊") || p.includes("浣熊") || p.includes("商汤")) return "raccoon"
   if (p.includes("workbuddy") || p === "wb" || p.includes("账号池")) return "workbuddy"
   if (p.includes("magpie") || p.includes("喜鹊") || p.includes("网关")) return "magpie"
   return family === "systemSmall" ? "workbuddy" : "magpie"
@@ -45,8 +48,18 @@ const nextTimeline = () => ({
 async function main() {
   const family = (Widget as any).family || "systemSmall"
   const id = resolveId(family)
-  const getter = id === "workbuddy" ? getMagpieWorkBuddyData : getMagpieData
-  const refresher = id === "workbuddy" ? refreshMagpieWorkBuddyData : refreshMagpieData
+  const getter =
+    id === "raccoon"
+      ? getMagpieRaccoonData
+      : id === "workbuddy"
+        ? getMagpieWorkBuddyData
+        : getMagpieData
+  const refresher =
+    id === "raccoon"
+      ? refreshMagpieRaccoonData
+      : id === "workbuddy"
+        ? refreshMagpieWorkBuddyData
+        : refreshMagpieData
   let presented = false
   try {
     const cached = getter()
