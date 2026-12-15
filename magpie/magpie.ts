@@ -560,7 +560,6 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
     let used = 0
     let count = 0
     let enabledCount = 0
-    let allRemain = 0   // 全部账号的剩余，给底栏「总积分」
     for (const a of accts) {
       const wins = Array.isArray(a?.windows) ? a.windows : []
       const w =
@@ -573,7 +572,6 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
       const amount = w.amount != null ? n(w.amount) : (limit * n(w.used)) / 100
       const left = Math.max(0, limit - amount)
       count += 1
-      allRemain += left
       // 没在 providers 里出现过的账号按「开启」处理，避免接口异常时整块归零
       const isOn = enabledMap.get(String(a?.user || "")) !== false
       if (!isOn) continue
@@ -617,7 +615,7 @@ export async function refreshMagpieWorkBuddyData(): Promise<MetricBalanceData | 
           : String(Math.round(todayUsed * 10) / 10),
       subLabel2: "已用",
       subValue2: fmtInt(used),
-      footerLeft: `总积分 ${fmtInt(allRemain)} · ${enabledCount}/${count} 启用`,
+      footerLeft: `${enabledCount}/${count} 启用`,
       updatedAt: new Date().toISOString(),
     }
     saveWbQuotaData(data)

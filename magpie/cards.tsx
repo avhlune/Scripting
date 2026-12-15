@@ -157,13 +157,14 @@ function parseFooterRows(data: MetricBalanceData): { label: string; value: strin
     return [{ label: "状态", value: raw, color: THEME.dim }]
   }
 
-  // WorkBuddy: "总积分 123,456 · 8/10 启用"
+  // WorkBuddy: "8/10 启用"（兼容旧缓存 "总积分 123,456 · 8/10 启用"）
   if (parts.length >= 2 && parts[0].startsWith("总积分")) {
-    const totalAll = parts[0].replace(/^总积分\s*/, "").trim()
     const enabled = parts[1].replace(/\s*启用$/, "").trim()
+    return [{ label: "已启用", value: enabled || "--", color: THEME.blue }]
+  }
+  if (/^\d+\/\d+\s*启用$/.test(parts[0])) {
     return [
-      { label: "总积分", value: totalAll || "--", color: THEME.text },
-      { label: "已启用", value: enabled || "--", color: THEME.blue },
+      { label: "已启用", value: parts[0].replace(/\s*启用$/, "").trim(), color: THEME.blue },
     ]
   }
   return [{ label: "说明", value: raw, color: THEME.dim }]
