@@ -1,0 +1,40 @@
+{
+  "author": {
+    "homepage": "https://github.com/001ProMax",
+    "email": null,
+    "name": "001"
+  },
+  "remoteResource": null,
+  "localizedNames": {
+    "pt": "",
+    "fr": "",
+    "en": "Pong Lite-Plus",
+    "it": "",
+    "ru": "",
+    "ja": "",
+    "zh": "Pong Lite-Plus",
+    "de": "",
+    "es": ""
+  },
+  "name": "Pong Lite-Plus",
+  "localizedDescriptions": {
+    "pt": "",
+    "fr": "",
+    "en": "Lite-Plus probe dashboard on a 3D map — live node status, metrics and geo distribution.",
+    "it": "",
+    "ru": "",
+    "ja": "",
+    "zh": "在 3D 地图上查看 Lite-Plus 探针：节点实时状态、负载指标与地理分布。",
+    "de": "",
+    "es": ""
+  },
+  "intentInputTypes": [],
+  "description": "Lite-Plus probe dashboard on a 3D map: live node status, metrics and geo distribution.",
+  "contributors": [],
+  "entry": "index.tsx",
+  "iconImage": null,
+  "version": "1.2.2",
+  "runInApp": false,
+  "color": "rgba(0, 198, 165,1)",
+  "icon": "network"
+}

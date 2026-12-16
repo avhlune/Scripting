@@ -24,6 +24,12 @@ Codex、Kiro、阿里百炼 Token Plan、New API、sub2api 额度看板（裁剪
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/aiquota.scripting
 
+## Pong Lite-Plus
+
+Lite-Plus 探针面板：3D 世界地图展示节点实时状态、CPU/内存/磁盘/网络/连接数与六类历史曲线（适配 Lite-Plus 0.2.x，同时兼容同形接口的 Komari）。
+
+https://raw.githubusercontent.com/avhlune/Scripting/main/dist/Pong-LitePlus.scripting
+
 ## 天气日程
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/wxcal.scripting
