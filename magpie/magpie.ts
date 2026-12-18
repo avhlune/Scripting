@@ -701,6 +701,66 @@ function shanghaiToday(): string {
   return new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
 }
 
+/** 上海时区今天 00:00 对应的 UTC 毫秒时间戳 */
+function shanghaiMidnightMs(): number {
+  const d = new Date(Date.now() + 8 * 60 * 60 * 1000)
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - 8 * 60 * 60 * 1000
+}
+
+/**
+ * 用 /api/usage/quotas/history 的读数算上海自然日「今日已用」。
+ * quotas 里的 daily.days 是 Magpie 按容器本地时区（UTC）分桶的，
+ * 和北京时间差 8 小时（00:00–08:00 会找不到当天桶，显示 0；08:00 之后也漏算凌晨），
+ * 所以优先用读数：取上海零点前最后一次读数作基准，与最新读数求差。
+ */
+function rcHistoryTodayUsed(
+  hist: any,
+  targets: { user: string; window: string }[],
+): number | null {
+  if (!Array.isArray(hist) || !targets.length) return null
+  const midnight = shanghaiMidnightMs()
+  let sum = 0
+  let hit = 0
+  for (const t of targets) {
+    const h = hist.find(
+      (x: any) =>
+        String(x?.provider || "").toLowerCase() === "raccoon" &&
+        String(x?.user || "").toLowerCase() === t.user,
+    )
+    if (!h) continue
+    const lines: any[] = Array.isArray(h.lines) ? h.lines : []
+    const ln =
+      lines.find((x: any) => String(x?.name || "") === t.window) ||
+      lines.find((x: any) => String(x?.name || "") === "Credits")
+    if (!ln || !Array.isArray(ln.points) || !ln.points.length) continue
+    const pts = ln.points
+      .map((p: any) => {
+        const limit = n(p?.limit)
+        const used = limit > 0 ? (limit * (100 - n(p?.left))) / 100 : NaN
+        return { at: Date.parse(String(p?.at || "")) || 0, used }
+      })
+      .filter((p: any) => p.at > 0 && Number.isFinite(p.used))
+      .sort((a: any, b: any) => a.at - b.at)
+    if (!pts.length) continue
+    hit += 1
+    // 找跨过上海零点的那一次读数：零点前的最后一次读数作为基准；
+    // 若零点后读数反而变小（额度重置），以重置后首个读数作为基准。
+    let base: number | null = null
+    let start: number | null = null
+    for (const p of pts) {
+      if (p.at < midnight) base = p.used
+      else {
+        start = base == null ? p.used : p.used >= base ? base : p.used
+        break
+      }
+    }
+    if (start == null) start = pts[0].used
+    const last = pts[pts.length - 1].used
+    sum += Math.max(0, last - start)
+  }
+  return hit ? sum : null
+}
+
 /**
  * 汇总 Magpie 里所有小浣熊账号的积分：
  * 每个账号优先取 Credits（总积分池），没有就退回 Total credits / Extra credits / Daily pool。
@@ -732,7 +792,7 @@ export async function refreshMagpieRaccoonData(): Promise<MetricBalanceData | nu
   const cookie = await resolveSessionCookie(base, apiKey)
 
   try {
-    const [res, enabledMap] = await Promise.all([
+    const [res, enabledMap, hist] = await Promise.all([
       fetchWithTimeout(
         `${base}${QUOTAS_PATH}`,
         {
@@ -743,6 +803,17 @@ export async function refreshMagpieRaccoonData(): Promise<MetricBalanceData | nu
         5000,
       ),
       loadEnabledMap(base, cookie, "raccoon").catch(() => new Map<string, boolean>()),
+      fetchWithTimeout(
+        `${base}/api/usage/quotas/history?days=2`,
+        {
+          method: "GET",
+          headers: { Accept: "application/json", Cookie: cookie },
+          allowInsecureRequest: base.startsWith("http://"),
+        },
+        5000,
+      )
+        .then((r: any) => (r && r.ok ? r.json() : null))
+        .catch(() => null),
     ])
 
     if (!res.ok) {
@@ -765,8 +836,9 @@ export async function refreshMagpieRaccoonData(): Promise<MetricBalanceData | nu
     let used = 0
     let count = 0
     let enabledCount = 0
-    const today = shanghaiToday()
+    const utcToday = new Date().toISOString().slice(0, 10)
     let todayUsed = 0
+    const histTargets: { user: string; window: string }[] = []
     for (const a of accts) {
       const wins = Array.isArray(a?.windows) ? a.windows : []
       const w =
@@ -789,11 +861,19 @@ export async function refreshMagpieRaccoonData(): Promise<MetricBalanceData | nu
       used += amount
       remain += left
 
+      histTargets.push({
+        user: String(a?.user || "").toLowerCase(),
+        window: String(w?.name || ""),
+      })
+
+      // 兜底：history 拉不到时用 daily.days（Magpie 按 UTC 日分桶，取当前这一桶）
       const days = Array.isArray(a?.daily?.days) ? a.daily.days : []
       for (const d of days) {
-        if (String(d?.day || "") === today) todayUsed += n(d?.used)
+        if (String(d?.day || "") === utcToday) todayUsed += n(d?.used)
       }
     }
+    const histToday = rcHistoryTodayUsed(hist, histTargets)
+    if (histToday != null) todayUsed = histToday
     if (!count) {
       const kept = keepPrev("刷新失败")
       if (kept) return kept
