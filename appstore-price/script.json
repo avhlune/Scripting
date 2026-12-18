@@ -1,0 +1,10 @@
+{
+  "name": "App Store 比价",
+  "icon": "globe.asia.australia",
+  "color": "#0369A1",
+  "version": "1.3.0",
+  "runInApp": false,
+  "intentInputTypes": ["URLs", "Text", "urls", "texts"],
+  "description": "Compare App Store prices across storefronts.",
+  "localizedDescriptions": { "zh": "比较 App Store 各地区价格、查看历史并追踪收藏。" }
+}

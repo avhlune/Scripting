@@ -18,7 +18,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, "dist")
-SCRIPTS = ["ip", "magpie", "mijia", "aiquota"]
+SCRIPTS = ["ip", "magpie", "mijia", "aiquota", "appstore-price", "power-x"]
 
 
 def pack(name):

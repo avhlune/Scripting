@@ -30,6 +30,18 @@ Lite-Plus 探针面板：3D 世界地图展示节点实时状态、CPU/内存/�
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/Pong-LitePlus.scripting
 
+## App Store 比价
+
+比较 App Store 各地区价格、查看历史并追踪收藏（复刻自 [S29-zg/rule](https://github.com/S29-zg/rule)）。
+
+https://raw.githubusercontent.com/avhlune/Scripting/main/dist/appstore-price.scripting
+
+## Power-X
+
+实时监控电源状态、温度、网速等（复刻自 [Keywos/Scripting](https://github.com/Keywos/Scripting)；仅限 TestFlight 测试版 3.3.0(78)+，正式版无权限）。
+
+https://raw.githubusercontent.com/avhlune/Scripting/main/dist/power-x.scripting
+
 ## 天气日程
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/wxcal.scripting
