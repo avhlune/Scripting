@@ -2,7 +2,7 @@
 
 ## IP
 
-落地 IP、纯净度、节点名与入口（Surge / Stash / Clash / Loon MCP，Loon 入口需手动映射）、机场流量。
+落地 IP、纯净度、节点名与入口（Surge / Stash / Clash / Loon MCP，Loon 未映射入口时显示连接状态）、机场流量。
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
 

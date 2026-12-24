@@ -39,7 +39,17 @@ export type PuritySource = "ippure" | "ipapi" | "mismatch" | "fallback" | ""
 export type PurityLevel = "safe" | "warn" | "orange" | "danger" | "muted"
 
 // IP 检测卡片数据（与 NetworkInfo.sgmodule 逻辑对齐）
+export interface LoonStatus {
+  seconds: number
+  mode: string
+  total: number
+  proxy: number
+  direct: number
+}
+
 export interface IpCardData {
+  delayMs?: number
+  loon?: LoonStatus
   ok: boolean
   ip: string
   country: string

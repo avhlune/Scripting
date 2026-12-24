@@ -32,7 +32,11 @@ export interface ProxySettings {
   secret: string
 }
 
+import type { LoonStatus } from "./types"
+
 export interface ProxyMeta {
+  measure?: () => Promise<number | undefined>
+  loon?: LoonStatus
   policyName: string
   /** 入口：可能是 IP，也可能是节点服务器域名 */
   entrance: string
@@ -172,7 +176,7 @@ async function surgeMeta(s: ProxySettings): Promise<ProxyMeta | null> {
     if (!matched) break
     cur = matched
   }
-  return { policyName: builtinZh(cur), entrance }
+  return { policyName: builtinZh(cur), entrance, measure: () => restDelay(base,h,cur,true) }
 }
 
 // ─────────────────────── Clash / Stash / Mihomo ───────────────────────
@@ -212,7 +216,7 @@ async function clashMeta(s: ProxySettings): Promise<ProxyMeta | null> {
   // 节点 server（Stash / 部分 Mihomo 会返回）
   const node = pmap[leaf] || {}
   const entrance = stripPort(String(node.server || node.address || ""))
-  return { policyName: builtinZh(leaf), entrance }
+  return { policyName: builtinZh(leaf), entrance, measure: () => restDelay(base,h,leaf,false) }
 }
 
 /** 统一入口：按设置的客户端查询节点名与入口 */
@@ -231,7 +235,10 @@ export async function probeProxy(): Promise<string> {
   const s = getProxySettings()
   if (s.client === "none") return "未选择代理软件"
   if(s.client==="loon") {
-    try {return `✓ Loon MCP · ${ (await loonMeta(s,'ip-api.com',6000)).policyName }`}
+    try {
+      const m = await loonMeta(s,'ip-api.com',6000)
+      return `✓ Loon MCP · ${m.policyName || m.loon?.mode || '已连接'}`
+    }
     catch(e:any){return 'Loon 连接失败，检查 VPN、端口与授权。'+(e?.message||'')}
   }
   if (s.client === "surge") {
@@ -276,22 +283,76 @@ async function loonMeta(s:ProxySettings, host:string,timeoutMs=2200):Promise<Pro
     } finally {clearTimeout(timer)}
   }
   const https=host==='my.ippure.com'
-  const [status,match]=await Promise.all([call('loon_status'),call('loon_rule_match',{host,port:https?443:80,protocol:https?'https':'http',resolve:true})])
-  if(status.flowMode==='direct') return {policyName:'直连',entrance:''}
-  if(status.flowMode!=='rule'||match.status!=='matched'||!match.policy) throw Error('暂时只能识别规则模式下命中的策略')
-  let name=match.policy
-  const seen=new Set<string>()
-  for(let n=0;n<5;n++) {
-    if(/^(DIRECT|REJECT)/i.test(name)) return {policyName:builtinZh(name),entrance:''}
-    if(seen.has(name)) throw Error('策略组循环')
-    seen.add(name)
-    const group=await call('loon_policy_get',{group:name,limit:100})
-    if(!group.selected) throw Error('策略组未返回选中节点')
-    name=group.selected
-    const item=group.items?.find((x:any)=>x.name===name)
-    if(item?.type==='group'||item?.type==='policy') continue
-    const addr=loonMap().split(/[;；\n]/).map(line=>line.split('=').map(x=>x.trim())).find(([key])=>key===name)?.[1]||''
-    return {policyName:builtinZh(name),entrance:/^[a-zA-Z0-9.:-]+$/.test(addr)?addr:''}
+  const [status, match] = await Promise.all([
+    call('loon_status'),
+    call('loon_rule_match',{host,port:https?443:80,protocol:https?'https':'http',resolve:true}).catch(()=>null),
+  ])
+  const c = status.connections
+  const modes: Record<string,string> = { rule:'规则模式', direct:'直连模式', proxy:'全局代理', global:'全局代理' }
+  const loon = c && [status.uptimeSeconds,c.total,c.proxy,c.direct].every(v => Number.isFinite(v) && v >= 0)
+    ? { seconds: Math.floor(status.uptimeSeconds), mode: modes[status.flowMode] || '运行中',
+        total: c.total, proxy: c.proxy, direct: c.direct } : undefined
+  const fallback = { loon, policyName:status.flowMode==='direct' ? '直连' : '', entrance:'' }
+  if(status.flowMode!=='rule'||match?.status!=='matched'||!match.policy) return fallback
+  // 规则或策略组不可用时，保留独立读取的连接状态。
+  try {
+    let name=match.policy
+    const seen=new Set<string>()
+    for(let n=0;n<5;n++) {
+      if(/^(DIRECT|REJECT)/i.test(name)) return {loon,policyName:builtinZh(name),entrance:''}
+      if(seen.has(name)) throw Error('策略组循环')
+      seen.add(name)
+      const group=await call('loon_policy_get',{group:name,limit:100})
+      if(!group.selected) throw Error('策略组未返回选中节点')
+      name=group.selected
+      const item=group.items?.find((x:any)=>x.name===name)
+      if(item?.type==='group'||item?.type==='policy') continue
+      const addr=loonMap().split(/[;；\n]/).map(line=>line.split('=').map(x=>x.trim())).find(([key])=>key===name)?.[1]||''
+      const measure = async () => {
+        if (isBuiltin(name)) return undefined
+        const test = await call('loon_benchmark_node',{node:name})
+        if (test.result !== 'success') return undefined
+        const samples = String(test.results?.[name] ?? '').match(/\d+(?:\.\d+)?\s*ms/gi)
+        return samples?.length ? positiveMs(parseFloat(samples[samples.length - 1])) : undefined
+      }
+      return {loon,measure,policyName:builtinZh(name),entrance:/^[a-zA-Z0-9.:-]+$/.test(addr)?addr:''}
+    }
+  } catch {}
+  return fallback
+}
+
+function positiveMs(value:any): number | undefined {
+  const ms = Number(value)
+  return Number.isFinite(ms) && ms > 0 && ms < 60000 ? Math.max(1,Math.round(ms)) : undefined
+}
+
+async function restDelay(base:string,headers:Record<string,string>,name:string,surge:boolean) {
+  if (!name || isBuiltin(name)) return undefined
+  const url = 'https://www.gstatic.com/generate_204'
+  if (!surge) {
+    const data = await getJson(`${base}/proxies/${encodeURIComponent(name)}/delay?timeout=1200&url=${encodeURIComponent(url)}`,headers,1450)
+    return positiveMs(data?.delay)
   }
-  throw Error('策略组层级过多')
+  const response = await fetch(`${base}/v1/policies/test`, {
+    method:'POST', headers:{...headers,'Content-Type':'application/json'},
+    body:JSON.stringify({policy_names:[name],url}),timeout:2,allowInsecureRequest:base.startsWith('http://'),
+  })
+  if (!response.ok) return undefined
+  const body:any = await response.json()
+  const results = body?.results ?? body?.result ?? body
+  const row = Array.isArray(results) ? results.find(x => (x?.name ?? x?.policy_name ?? x?.policy) === name) : results?.[name]
+  if (row?.error || row?.success === false) return undefined
+  const time = row?.time ?? row?.rtt ?? row?.latency ?? row?.delay ?? row
+  if (typeof time === 'string' && /^\d+(?:\.\d+)?\s*ms$/i.test(time)) return positiveMs(parseFloat(time))
+  return positiveMs(typeof time==='number' && time<1 ? time*1000 : time)
+}
+
+export async function measureDelay(meta:ProxyMeta|null, ms:number) {
+  if (!meta?.measure || ms < 100) return undefined
+  let timer:any
+  try {
+    return await Promise.race([meta.measure(),new Promise<undefined>(resolve=>{
+      timer=setTimeout(()=>resolve(undefined),Math.min(1500,ms))
+    })])
+  } catch { return undefined } finally { clearTimeout(timer) }
 }

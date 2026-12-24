@@ -19,7 +19,7 @@ import {
   shortIsp,
   flagEmoji,
 } from "./ipinfo"
-import { hasProxyConfigured, queryProxyMeta, ProxyMeta } from "./proxy"
+import { measureDelay, hasProxyConfigured, queryProxyMeta, ProxyMeta } from "./proxy"
 
 export const IP_CACHE_KEY = "ipw_ip_cache_v1"
 export const IPAPI_KEY_KEY = "ipw_ipapi_key"
@@ -302,8 +302,9 @@ export async function refreshIpData(): Promise<IpCardData> {
     const proxyPromise: Promise<ProxyMeta | null> = hasProxyConfigured()
       ? queryProxyMeta(hasLanding ? "ip-api.com" : "my.ippure.com").catch(() => null)
       : Promise.resolve(null)
-    const [proxyMeta, entrance, ipapiRes, asHolder] = await Promise.all([
+    const [proxyMeta, delayMs, entrance, ipapiRes, asHolder] = await Promise.all([
       proxyPromise,
+      proxyPromise.then(m => measureDelay(m, 6500 - (Date.now() - startedAt))),
       proxyPromise.then((m) => resolveEntrance(m, prev, budget).catch(() => EMPTY_ENTRANCE)),
       needIpapi ? fetchIpapiIs(landingIp, settings.ipapiKey).catch(() => null) : Promise.resolve(null),
       needHolder ? fetchAsHolder(ippure.asnNum).catch(() => "") : Promise.resolve(""),
@@ -394,6 +395,8 @@ export async function refreshIpData(): Promise<IpCardData> {
       countryCode,
       isp,
       asn,
+      ...(proxyMeta?.loon ? { loon: proxyMeta.loon } : {}),
+      delayMs,
       policyName: proxyMeta?.policyName || "",
       vpnStatus,
       vpnOn,

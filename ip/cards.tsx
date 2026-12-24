@@ -19,7 +19,7 @@ import {
   SubCardData,
 } from "./types"
 import { flagEmoji, getIpSettings } from "./ipcard"
-import { hasProxyConfigured } from "./proxy"
+import { getProxySettings, hasProxyConfigured } from "./proxy"
 import { maskIP } from "./ipinfo"
 import { fmtGB } from "./sub"
 
@@ -333,7 +333,7 @@ export function IpCard({
       : data.vpnStatus === "未连接"
         ? "VPN 未连接"
         : data.vpnStatus || "检测中"
-  const topTitle = data.policyName || fallbackStatus
+  const topTitle = data.policyName && data.delayMs ? `${data.policyName} · ${data.delayMs} ms` : data.policyName || fallbackStatus
   const purityText =
     data.purityLabel && data.purityLabel !== "--"
       ? data.purityLabel
@@ -355,6 +355,12 @@ export function IpCard({
     // 左栏：代理入口（未对接 / 直连 / 拿不到入口时显示灰色占位）
     const proxyReady = hasProxyConfigured()
     const entranceRaw = data.entranceIp || ""
+    const showLoon = !entranceRaw && getProxySettings().client === "loon"
+    const l = data.loon
+    const seconds = l?.seconds ?? 0
+    const minutes = Math.floor(seconds / 60)
+    const duration = minutes >= 60 ? `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`
+      : minutes > 0 ? `${minutes} 分 ${seconds % 60} 秒` : `${seconds} 秒`
     const entranceIsDomain = /[a-z]/i.test(entranceRaw)
     const entranceFlag = flagEmoji(data.entranceCountryCode) || "📍"
     const entrancePlaceText = hideEntrancePlace
@@ -433,33 +439,37 @@ export function IpCard({
           >
             <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity", height: 15 }}>
               <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
-                代理入口
+                {showLoon ? "Loon 连接" : "代理入口"}
               </Text>
               <Spacer minLength={0} />
             </HStack>
             <Text
-              font={markIP ? 18 : entranceIsDomain ? 12 : 14.5}
+              font={showLoon ? 14.5 : markIP ? 18 : entranceIsDomain ? 12 : 14.5}
               fontWeight="bold"
               monospacedDigit
-              foregroundStyle={entranceRaw ? THEME.text : THEME.dim}
+              foregroundStyle={showLoon || entranceRaw ? THEME.text : THEME.dim}
               lineLimit={1}
               minScaleFactor={0.5}
             >
-              {entranceRaw ? fmtIp(entranceRaw) : "--"}
+              {showLoon ? (l ? duration : "暂未连接") : entranceRaw ? fmtIp(entranceRaw) : "--"}
             </Text>
             <HStack spacing={4} alignment="center">
               {entranceRaw ? <Text font={10.5}>{entranceFlag}</Text> : null}
               <Text
                 font={10.5}
                 fontWeight="semibold"
-                foregroundStyle={entranceRaw && data.entrancePlace ? THEME.text : THEME.dim}
+                foregroundStyle={showLoon || (entranceRaw && data.entrancePlace) ? THEME.text : THEME.dim}
                 lineLimit={1}
                 minScaleFactor={0.62}
               >
-                {entranceRaw ? entrancePlaceText : entranceHint}
+                {showLoon ? (l ? `${l.mode} · ${l.total} 个连接` : "检查 VPN 与 MCP") : entranceRaw ? entrancePlaceText : entranceHint}
               </Text>
             </HStack>
-            {entranceRaw ? (
+            {showLoon ? (
+              <Text font={9.5} foregroundStyle={THEME.muted} lineLimit={1} minScaleFactor={0.58}>
+                {l ? `代理 ${l.proxy}  ·  直连 ${l.direct}` : "点右上角刷新"}
+              </Text>
+            ) : entranceRaw ? (
               <Text
                 font={9.5}
                 foregroundStyle={THEME.muted}

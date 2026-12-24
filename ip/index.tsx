@@ -43,7 +43,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.3.0-beta.1"
+const APP_VERSION = "1.3.0-beta.2"
 const IPAPI_SITE_URL = "https://ipapi.is/"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
@@ -119,7 +119,7 @@ function StatusRow({
 // ─────────────────────── 代理软件对接 ───────────────────────
 const CLIENT_HELP: Record<ProxyClient, string> = {
   none: "不对接时，顶栏显示代理状态（如「分流代理」），中号左栏「代理入口」显示未配置提示，其余信息照常显示。",
-  loon: "开启 Loon VPN 和 MCP，允许网络诊断、配置管理。按落地检测域名读取规则模式下的选中节点。入口可选填，格式为 节点名=域名或IP，多条用分号隔开。",
+  loon: "开启 Loon VPN 和 MCP，允许网络诊断、配置管理。按落地检测域名读取规则模式下的选中节点。无入口时显示本次连接时长、模式和连接数。入口可选填，格式为 节点名=域名或IP，多条用分号隔开。",
   surge: "Surge → 更多 → 通用 → HTTP API，设为 key@127.0.0.1:6171。下面地址填 http://127.0.0.1:6171，密钥填 key。可显示节点名 + 入口 IP（中号左栏：入口 IP、归属地、运营商）。",
   clash: "Stash：设置 → 控制器（外部控制）开启，默认 http://127.0.0.1:9090；软路由 Mihomo 填局域网地址与 secret。可显示节点名，入口为节点服务器地址（软件返回时），域名会自动解析并查归属地。",
 }
