@@ -10,6 +10,7 @@ import {
   Spacer,
   Text,
   TextField,
+  SecureField,
   Toggle,
   useState,
   VStack,
@@ -32,7 +33,7 @@ import {
 } from "./sub"
 import { SubCardData } from "./types"
 import {
-  CLIENT_LABEL,
+  CLIENT_LABEL, loonMap, saveLoonMap,
   DEFAULT_ENDPOINT,
   ProxyClient,
   clearProxySettings,
@@ -42,7 +43,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.2.2"
+const APP_VERSION = "1.3.0-beta.1"
 const IPAPI_SITE_URL = "https://ipapi.is/"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
@@ -118,6 +119,7 @@ function StatusRow({
 // ─────────────────────── 代理软件对接 ───────────────────────
 const CLIENT_HELP: Record<ProxyClient, string> = {
   none: "不对接时，顶栏显示代理状态（如「分流代理」），中号左栏「代理入口」显示未配置提示，其余信息照常显示。",
+  loon: "开启 Loon VPN 和 MCP，允许网络诊断、配置管理。按落地检测域名读取规则模式下的选中节点。入口可选填，格式为 节点名=域名或IP，多条用分号隔开。",
   surge: "Surge → 更多 → 通用 → HTTP API，设为 key@127.0.0.1:6171。下面地址填 http://127.0.0.1:6171，密钥填 key。可显示节点名 + 入口 IP（中号左栏：入口 IP、归属地、运营商）。",
   clash: "Stash：设置 → 控制器（外部控制）开启，默认 http://127.0.0.1:9090；软路由 Mihomo 填局域网地址与 secret。可显示节点名，入口为节点服务器地址（软件返回时），域名会自动解析并查归属地。",
 }
@@ -129,7 +131,10 @@ function ProxyConfigView() {
   const [endpoint, setEndpoint] = useState(init.endpoint)
   const [secret, setSecret] = useState(init.secret)
 
+  const [mapping,setMapping]=useState(loonMap())
   const pick = (c: ProxyClient) => {
+    if(client===c) return
+    setSecret("")
     setClient(c)
     setEndpoint(DEFAULT_ENDPOINT[c])
   }
@@ -144,6 +149,7 @@ function ProxyConfigView() {
             <Button
               title="保存"
               action={async () => {
+                if(client==="loon") saveLoonMap(mapping)
                 saveProxySettings({ client, endpoint, secret })
                 dismiss()
                 if (client === "none") {
@@ -160,7 +166,7 @@ function ProxyConfigView() {
         }}
       >
         <Section header={<Text>选择你用的代理软件</Text>} footer={<Text>{CLIENT_HELP[client]}</Text>}>
-          {(["none", "surge", "clash"] as ProxyClient[]).map((c) => (
+          {(["none", "surge", "clash", "loon"] as ProxyClient[]).map((c) => (
             <Button key={c} action={() => pick(c)}>
               <HStack>
                 <Text font={14} foregroundStyle={C_TITLE}>{CLIENT_LABEL[c]}</Text>
@@ -173,6 +179,13 @@ function ProxyConfigView() {
           ))}
         </Section>
 
+        {client === "loon" ? (
+          <Section header={<Text>本机接口</Text>}>
+            <TextField title="地址" value={endpoint} prompt={DEFAULT_ENDPOINT.loon} onChanged={setEndpoint} />
+            <SecureField title="授权 Key" value={secret} prompt="必填" onChanged={setSecret} />
+            <TextField title="入口映射" value={mapping} prompt="节点名=域名" onChanged={setMapping} />
+          </Section>
+        ) : null}
         {client === "surge" || client === "clash" ? (
           <Section header={<Text>接口信息</Text>}>
             <TextField title="地址" value={endpoint} prompt={DEFAULT_ENDPOINT[client]} onChanged={setEndpoint} />
@@ -342,7 +355,7 @@ function GuideView() {
         </Section>
         <Section header={<Text>哪些要配置</Text>}>
           <Q q="不配也能用" a="落地 IP、归属地、运营商、纯净度都自动获取；左栏「代理入口」需对接代理软件后才能显示。" />
-          <Q q="代理软件对接（可选）" a="用来显示节点名和代理入口（入口 IP、归属地、运营商）。支持 Surge、Stash / Clash(Mihomo)；Loon、Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
+          <Q q="代理软件对接（可选）" a="用来显示节点名和代理入口（入口 IP、归属地、运营商）。支持 Surge、Stash / Clash(Mihomo)、Loon MCP（入口需手填映射）；Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
           <Q q="机场订阅（可选）" a="支持两条订阅：填第一条订阅链接，中号底栏显示流量；有第二个机场可再填「订阅 2」，底栏改为两行显示，两条并行刷新、各自缓存。" />
           <Q q="ipapi.is Key（可选）" a="纯净度提示「出口不同」时再填，免费申请。" />
         </Section>
@@ -410,7 +423,7 @@ export default function ConfigView() {
           <StatusRow
             on={proxyOn}
             title="代理软件对接"
-            sub={proxyOn ? `${CLIENT_LABEL[proxy.client]} · 显示节点名与入口` : "可选 · Surge / Stash / Clash"}
+            sub={proxyOn ? `${CLIENT_LABEL[proxy.client]} · 显示节点名与入口` : "可选 · Surge / Stash / Clash / Loon"}
             button={proxyOn ? "修改" : "去配置"}
             action={async () => {
               await Navigation.present(<ProxyConfigView />)

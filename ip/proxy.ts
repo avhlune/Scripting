@@ -6,7 +6,7 @@
 // ============================================================
 import { fetch } from "scripting"
 
-export type ProxyClient = "none" | "surge" | "clash"
+export type ProxyClient = "none" | "surge" | "clash" | "loon"
 
 export const PROXY_CLIENT_KEY = "ipw_proxy_client"
 export const PROXY_ENDPOINT_KEY = "ipw_proxy_endpoint"
@@ -14,12 +14,14 @@ export const PROXY_SECRET_KEY = "ipw_proxy_secret"
 
 export const CLIENT_LABEL: Record<ProxyClient, string> = {
   none: "未对接",
+  loon: "Loon MCP",
   surge: "Surge",
   clash: "Stash / Clash",
 }
 
 export const DEFAULT_ENDPOINT: Record<ProxyClient, string> = {
   none: "",
+  loon: "http://127.0.0.1:9270/mcp",
   surge: "http://127.0.0.1:6171",
   clash: "http://127.0.0.1:9090",
 }
@@ -46,7 +48,7 @@ function kGet(k: string): string {
 
 export function getProxySettings(): ProxySettings {
   const raw = kGet(PROXY_CLIENT_KEY) as ProxyClient
-  const client: ProxyClient = ["surge", "clash"].includes(raw) ? raw : "none"
+  const client: ProxyClient = ["surge", "clash", "loon"].includes(raw) ? raw : "none"
   return {
     client,
     endpoint: kGet(PROXY_ENDPOINT_KEY) || DEFAULT_ENDPOINT[client],
@@ -67,6 +69,7 @@ export function saveProxySettings(s: ProxySettings) {
 
 export function clearProxySettings() {
   try {
+    Keychain.remove("ipw_loon_map")
     Keychain.remove(PROXY_CLIENT_KEY)
     Keychain.remove(PROXY_ENDPOINT_KEY)
     Keychain.remove(PROXY_SECRET_KEY)
@@ -76,7 +79,7 @@ export function clearProxySettings() {
 export function hasProxyConfigured(): boolean {
   const s = getProxySettings()
   if (s.client === "none") return false
-  if (s.client === "surge") return !!s.secret.trim()
+  if (s.client === "surge" || s.client === "loon") return !!s.secret.trim()
   return true
 }
 
@@ -213,9 +216,10 @@ async function clashMeta(s: ProxySettings): Promise<ProxyMeta | null> {
 }
 
 /** 统一入口：按设置的客户端查询节点名与入口 */
-export async function queryProxyMeta(): Promise<ProxyMeta | null> {
+export async function queryProxyMeta(host="ip-api.com"): Promise<ProxyMeta | null> {
   const s = getProxySettings()
   try {
+    if (s.client === "loon") return await loonMeta(s,host)
     if (s.client === "surge") return s.secret.trim() ? await surgeMeta(s) : null
     if (s.client === "clash") return await clashMeta(s)
   } catch {}
@@ -226,6 +230,10 @@ export async function queryProxyMeta(): Promise<ProxyMeta | null> {
 export async function probeProxy(): Promise<string> {
   const s = getProxySettings()
   if (s.client === "none") return "未选择代理软件"
+  if(s.client==="loon") {
+    try {return `✓ Loon MCP · ${ (await loonMeta(s,'ip-api.com',6000)).policyName }`}
+    catch(e:any){return 'Loon 连接失败，检查 VPN、端口与授权。'+(e?.message||'')}
+  }
   if (s.client === "surge") {
     if (!s.secret.trim()) return "没有填 Surge HTTP API key"
     const base = normalizeEndpoint(s.endpoint, DEFAULT_ENDPOINT.surge)
@@ -239,4 +247,51 @@ export async function probeProxy(): Promise<string> {
     return j ? `✓ 连接正常（${j.meta ? "Mihomo" : "Clash API"} ${j.version || ""}）` : "连不上 API，检查地址、端口与 Secret"
   }
   return "未选择代理软件"
+}
+
+export const loonMap = () => kGet('ipw_loon_map')
+export function saveLoonMap(value:string) {
+  Keychain.set('ipw_loon_map', value.trim(), {accessibility:'first_unlock_this_device'} as any)
+}
+async function loonMeta(s:ProxySettings, host:string,timeoutMs=2200):Promise<ProxyMeta> {
+  const url = normalizeEndpoint(s.endpoint, DEFAULT_ENDPOINT.loon).replace(/(?:\/mcp)?$/, '/mcp')
+  if (!/^http:\/\/127\.0\.0\.1:\d{1,5}\/mcp$/.test(url)) throw Error('仅支持本机 http://127.0.0.1:端口/mcp')
+  if (!s.secret.trim()) throw Error('请填写 Loon 授权 Key')
+  const deadline = Date.now()+timeoutMs
+  async function call(name:string,args:any={}) {
+    let timer:any
+    const ms=deadline-Date.now()
+    if(ms<1) throw Error('MCP 超时')
+    try {
+      const run=async()=>{
+        const res=await fetch(url,{method:'POST',allowInsecureRequest:true, timeout:Math.ceil(ms/1000),
+          headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',Authorization:`Bearer ${s.secret.trim()}`},
+          body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})})
+        if(res.status===401) throw Error('授权 Key 无效')
+        const j:any=await res.json()
+        if(j.error || j.result?.isError) throw Error('请检查 Loon 的网络诊断和配置管理权限')
+        return JSON.parse(j.result.content[0].text)
+      }
+      return await Promise.race([run(),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('MCP 超时')),ms)})])
+    } finally {clearTimeout(timer)}
+  }
+  const https=host==='my.ippure.com'
+  const [status,match]=await Promise.all([call('loon_status'),call('loon_rule_match',{host,port:https?443:80,protocol:https?'https':'http',resolve:true})])
+  if(status.flowMode==='direct') return {policyName:'直连',entrance:''}
+  if(status.flowMode!=='rule'||match.status!=='matched'||!match.policy) throw Error('暂时只能识别规则模式下命中的策略')
+  let name=match.policy
+  const seen=new Set<string>()
+  for(let n=0;n<5;n++) {
+    if(/^(DIRECT|REJECT)/i.test(name)) return {policyName:builtinZh(name),entrance:''}
+    if(seen.has(name)) throw Error('策略组循环')
+    seen.add(name)
+    const group=await call('loon_policy_get',{group:name,limit:100})
+    if(!group.selected) throw Error('策略组未返回选中节点')
+    name=group.selected
+    const item=group.items?.find((x:any)=>x.name===name)
+    if(item?.type==='group'||item?.type==='policy') continue
+    const addr=loonMap().split(/[;；\n]/).map(line=>line.split('=').map(x=>x.trim())).find(([key])=>key===name)?.[1]||''
+    return {policyName:builtinZh(name),entrance:/^[a-zA-Z0-9.:-]+$/.test(addr)?addr:''}
+  }
+  throw Error('策略组层级过多')
 }

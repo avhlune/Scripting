@@ -19,7 +19,8 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
 - **代理软件对接**：显示节点名与代理入口（中号左栏：入口 IP、国旗归属地、运营商，按入口缓存 30 分钟）。
   - Surge：开启 HTTP API（`key@127.0.0.1:6171`），填地址与 key。节点名 + 入口 IP。
   - Stash / Clash(Mihomo)：开启外部控制器（默认 `http://127.0.0.1:9090`），填地址与 secret。节点名 + 节点服务器地址（域名自动解析）。
-  - Loon、Shadowrocket、圈X、Egern 没有对外接口，读不到节点名，其余信息正常。
+  - Loon MCP：规则模式下读取选中节点，入口映射可选。
+  - Shadowrocket、圈X、Egern 没有对外接口，读不到节点名，其余信息正常。
 - **机场订阅**：填订阅链接，中号底栏显示剩余流量和重置天数；支持第二条订阅（可选），两条时底栏显示两行。
 - **ipapi.is Key**：纯净度提示「出口不同」时填，免费申请 https://ipapi.is/ 。
 - **隐私**：IP 打码（`1.*.*.1`）、隐藏代理入口省市。
