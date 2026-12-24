@@ -43,7 +43,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.3.0-beta.2"
+const APP_VERSION = "1.3.0-beta.3"
 const IPAPI_SITE_URL = "https://ipapi.is/"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any

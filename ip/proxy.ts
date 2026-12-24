@@ -133,15 +133,32 @@ function stripPort(addr: string): string {
 }
 
 // ─────────────────────────── Surge ───────────────────────────
-async function surgeMeta(s: ProxySettings): Promise<ProxyMeta | null> {
+function surgeConnectMs(r:any): number | undefined {
+  const tcp = Array.isArray(r?.timingRecords) && r.timingRecords.find((t:any) =>
+    /^Establishing TCP Connection$/i.test(String(t?.name || '').trim()))
+  const ms = positiveMs(tcp?.durationInMillisecond) ?? positiveMs(Number(tcp?.duration) * 1000)
+  if (ms) return ms
+  for (const note of Array.isArray(r?.notes) ? r.notes : []) {
+    const match = String(note).match(/\[Socket\]\s+Connected to address .+? in (\d+(?:\.\d+)?)\s*ms\b/i)
+    if (match) return positiveMs(match[1])
+  }
+  return undefined
+}
+
+async function surgeMeta(s: ProxySettings, host:string, startedAt:number): Promise<ProxyMeta | null> {
   const base = normalizeEndpoint(s.endpoint, DEFAULT_ENDPOINT.surge)
   const h = { "X-Key": s.secret.trim() }
   const recent = await getJson(`${base}/v1/requests/recent`, h, 1800)
-  const list: any[] = recent && Array.isArray(recent.requests) ? recent.requests.slice(0, 30) : []
-  const hits = list.filter((r) => IP_PROBE_RE.test(String(r?.URL || "")))
-  // 优先取走代理的请求（remoteAddress 带 "(Proxy)"），直连命中的请求没有入口
-  const hit =
-    hits.find((r) => /\(Proxy\)/i.test(String(r?.remoteAddress || ""))) || hits[0]
+  const list: any[] = Array.isArray(recent?.requests) ? recent.requests : []
+  const probeHost = (r:any) => String(r?.URL || '').toLowerCase().replace(/^https?:\/\//,'').split(/[/:?#]/)[0]
+  const hits = list.filter(r => {
+    const t = Number(r?.startDate)
+    const start = t < 1e12 ? t * 1000 : t
+    return !r?.rejected && !r?.failed && ['ip-api.com','my.ippure.com'].includes(probeHost(r)) &&
+      (!startedAt || !Number.isFinite(start) || start >= startedAt - 100)
+  })
+  const proxy = (r:any) => /\(Proxy\)/i.test(String(r?.remoteAddress || ''))
+  const hit = hits.find(r => proxy(r) && probeHost(r) === host) || hits.find(proxy) || hits[0]
   if (!hit) return null
 
   let entrance = ""
@@ -176,7 +193,12 @@ async function surgeMeta(s: ProxySettings): Promise<ProxyMeta | null> {
     if (!matched) break
     cur = matched
   }
-  return { policyName: builtinZh(cur), entrance, measure: () => restDelay(base,h,cur,true) }
+  // 连接复用时只借用本轮同节点、同入口的另一条探测记录。
+  const tcp = hits.filter(r => proxy(r) && r.policyName === hit.policyName && r.remoteAddress === hit.remoteAddress)
+    .map(surgeConnectMs).find(Boolean)
+  return { policyName: builtinZh(cur), entrance, measure: async () =>
+    isBuiltin(cur) ? undefined : tcp ?? await restDelay(base,h,cur,true) }
+
 }
 
 // ─────────────────────── Clash / Stash / Mihomo ───────────────────────
@@ -220,11 +242,11 @@ async function clashMeta(s: ProxySettings): Promise<ProxyMeta | null> {
 }
 
 /** 统一入口：按设置的客户端查询节点名与入口 */
-export async function queryProxyMeta(host="ip-api.com"): Promise<ProxyMeta | null> {
+export async function queryProxyMeta(host="ip-api.com", startedAt=0): Promise<ProxyMeta | null> {
   const s = getProxySettings()
   try {
     if (s.client === "loon") return await loonMeta(s,host)
-    if (s.client === "surge") return s.secret.trim() ? await surgeMeta(s) : null
+    if (s.client === "surge") return s.secret.trim() ? await surgeMeta(s,host,startedAt) : null
     if (s.client === "clash") return await clashMeta(s)
   } catch {}
   return null

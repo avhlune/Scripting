@@ -300,7 +300,7 @@ export async function refreshIpData(): Promise<IpCardData> {
       (!ippure.org || /^(private customer|n\/?a|unknown|none)$/i.test(ippure.org))
 
     const proxyPromise: Promise<ProxyMeta | null> = hasProxyConfigured()
-      ? queryProxyMeta(hasLanding ? "ip-api.com" : "my.ippure.com").catch(() => null)
+      ? queryProxyMeta(hasLanding ? "ip-api.com" : "my.ippure.com", startedAt).catch(() => null)
       : Promise.resolve(null)
     const [proxyMeta, delayMs, entrance, ipapiRes, asHolder] = await Promise.all([
       proxyPromise,
