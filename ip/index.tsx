@@ -42,7 +42,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.2.1"
+const APP_VERSION = "1.2.2"
 const IPAPI_SITE_URL = "https://ipapi.is/"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
@@ -221,14 +221,14 @@ function IpConfigView() {
         }}
       >
         <Section
-          header={<Text>ipapi.is 备用（可选）</Text>}
+          header={<Text>ipapi.is 互补（可选）</Text>}
           footer={
             <Text>
-              纯净度主源已改为直接查询目标落地 IP 的 IPPure 官网系数（与网页搜索结果一致），不再受分流影响；此处填的 ipapi.is 免费 Key 仅作查询失败时的备用补充，同 IP 缓存 10 分钟。
+              某些节点会把 my.ippure.com 单独分流，导致纯净度测的不是你的真实落地。填免费 Key（每天 1,000 次）后，出口不同时自动改用 ipapi.is 查真实落地，同 IP 缓存 10 分钟。
             </Text>
           }
         >
-          <TextField title="API Key" value={apiKey} prompt="留空不影响 IPPure 主源" onChanged={setApiKey} />
+          <TextField title="API Key" value={apiKey} prompt="留空则只用 IPPure" onChanged={setApiKey} />
           <LinkRow icon="safari" title="打开 ipapi.is 申请免费 Key" action={() => openUrl(IPAPI_SITE_URL)} />
         </Section>
         <Section
