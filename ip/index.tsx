@@ -42,7 +42,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.1.0"
+const APP_VERSION = "1.0.17"
 const IPAPI_SITE_URL = "https://ipapi.is/"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
@@ -221,14 +221,14 @@ function IpConfigView() {
         }}
       >
         <Section
-          header={<Text>ipapi.is 主源（可选）</Text>}
+          header={<Text>ipapi.is 互补（可选）</Text>}
           footer={
             <Text>
-              纯净度默认由 proxycheck、ipquery、vpndetection、ip-api 等多源交叉投票，IPPure 仅作旁证；配 Key（免费每天 1,000 次）后加入 ipapi.is 高权重评分与原生/广播判断，同 IP 缓存 10 分钟。
+              某些节点会把 my.ippure.com 单独分流，导致纯净度测的不是你的真实落地。填免费 Key（每天 1,000 次）后，出口不同时自动改用 ipapi.is 查真实落地，同 IP 缓存 10 分钟。
             </Text>
           }
         >
-          <TextField title="API Key" value={apiKey} prompt="留空则用免费多源交叉" onChanged={setApiKey} />
+          <TextField title="API Key" value={apiKey} prompt="留空则只用 IPPure" onChanged={setApiKey} />
           <LinkRow icon="safari" title="打开 ipapi.is 申请免费 Key" action={() => openUrl(IPAPI_SITE_URL)} />
         </Section>
         <Section
@@ -344,8 +344,7 @@ function GuideView() {
           <Q q="不配也能用" a="落地 IP、归属地、运营商、纯净度都自动获取；左栏「代理入口」需对接代理软件后才能显示。" />
           <Q q="代理软件对接（可选）" a="用来显示节点名和代理入口（入口 IP、归属地、运营商）。支持 Surge、Stash / Clash(Mihomo)；Loon、Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
           <Q q="机场订阅（可选）" a="支持两条订阅：填第一条订阅链接，中号底栏显示流量；有第二个机场可再填「订阅 2」，底栏改为两行显示，两条并行刷新、各自缓存。" />
-          <Q q="ipapi.is Key（可选）" a="填了会加入 ipapi.is 主源权重与原生/广播判定，免费申请。" />
-          <Q q="纯净度怎么算的？" a="直接对目标落地 IP 并行查多个免费库交叉投票（至少 2 个源成功才出多源分），不再单靠 IPPure 黑盒分，也不会因 IPPure 分流不同而提示「出口不同」。底栏数字为交叉源数，「报代理」表示检出代理/VPN 的库数量。" />
+          <Q q="ipapi.is Key（可选）" a="纯净度提示「出口不同」时再填，免费申请。" />
         </Section>
         <Section header={<Text>常见问题</Text>} footer={<Text>{`IP v${APP_VERSION} · 密钥与订阅链接只存本机 Keychain`}</Text>}>
           <Q q="入口显示的是域名？" a="Stash 返回的是节点服务器地址，可能是域名，会自动解析成 IP 并查归属地（解析失败时直接显示域名）；Surge 返回实际连接的入口 IP。入口归属地按入口缓存 30 分钟。" />
@@ -368,7 +367,7 @@ export default function ConfigView() {
   const subOn = hasSubConfigured()
   const ipSet = getIpSettings()
   const ipSummary = [
-    hasIpapiConfigured() ? "ipapi.is + 交叉" : "多源交叉",
+    hasIpapiConfigured() ? "ipapi.is 已启用" : "仅 IPPure",
     ipSet.markIP ? "打码" : "",
     ipSet.hideEntrancePlace ? "隐藏省市" : "",
   ]
