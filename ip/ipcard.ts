@@ -10,6 +10,7 @@ import {
   fetchDirectInfo,
   fetchSpeedtestIp,
   fetchIppure,
+  fetchIppureForIp,
   fetchAsHolder,
   fetchIpapiIs,
   resolveIpapiSummary,
@@ -256,10 +257,10 @@ async function resolveEntrance(
 export async function refreshIpData(): Promise<IpCardData> {
   const prev = getIpData()
   const settings = getIpSettings()
-  // 整体刷新预算：各阶段超时按剩余预算收缩，总耗时控制在约 13.5s 内（小组件 30s 时限）
+  // 小组件整体硬超时约 7s：总预算约束在 6.4s 内，避免超时丢弃结果
   const startedAt = Date.now()
   const budget = (ms: number) =>
-    Math.max(400, Math.min(ms, 13000 - (Date.now() - startedAt)))
+    Math.max(400, Math.min(ms, 6400 - (Date.now() - startedAt)))
 
   try {
     // 阶段 1：真实落地(ip-api) + 纯净度(IPPure) + 国内直连(myip4) 三路并行
@@ -292,7 +293,8 @@ export async function refreshIpData(): Promise<IpCardData> {
 
     // 阶段 2：按需并行（代理软件节点名 → 入口归属、ipapi.is 互补、RIPEstat ASN 持有者）
     // 入口归属挂在 proxyMeta 之后与 ipapi.is / ASN 查询并行；30 分钟缓存命中时零网络
-    const needIpapi = hasLanding && !sameIP && !!settings.ipapiKey
+    // IPPure 官网接口按目标落地 IP 直查作为主源，ipapi.is 配 Key 时并行备好作回退
+    const needIpapi = Boolean(landingIp && settings.ipapiKey)
     const needHolder =
       (sameIP || !hasLanding) &&
       hasIppure &&
@@ -302,11 +304,14 @@ export async function refreshIpData(): Promise<IpCardData> {
     const proxyPromise: Promise<ProxyMeta | null> = hasProxyConfigured()
       ? queryProxyMeta().catch(() => null)
       : Promise.resolve(null)
-    const [proxyMeta, entrance, ipapiRes, asHolder] = await Promise.all([
+    const [proxyMeta, entrance, ipapiRes, asHolder, ippureTarget] = await Promise.all([
       proxyPromise,
       proxyPromise.then((m) => resolveEntrance(m, prev, budget).catch(() => EMPTY_ENTRANCE)),
-      needIpapi ? fetchIpapiIs(landingIp, settings.ipapiKey).catch(() => null) : Promise.resolve(null),
+      needIpapi
+        ? fetchIpapiIs(landingIp, settings.ipapiKey, false, budget(3600)).catch(() => null)
+        : Promise.resolve(null),
       needHolder ? fetchAsHolder(ippure.asnNum).catch(() => "") : Promise.resolve(""),
+      fetchIppureForIp(landingIp, budget(3600)).catch(() => null),
     ])
 
     // 组装基础地理位置与运营商
@@ -340,7 +345,35 @@ export async function refreshIpData(): Promise<IpCardData> {
     let ippureMismatchIp = ""
     let note = ""
 
-    if (sameIP || (!hasLanding && hasIppure)) {
+    const hasPureTarget = Boolean(
+      ippureTarget && !ippureTarget.error && ippureTarget.ip === landingIp,
+    )
+
+    if (hasPureTarget && ippureTarget) {
+      puritySource = "ippure"
+      if (ippureTarget.score !== null) {
+        riskValue = Math.round(ippureTarget.score)
+        purityLabel = `${riskValue}% ${ippureTarget.bandName}`
+        purityLevel = ippureTarget.bandLevel
+      } else {
+        purityLabel = ippureTarget.isV6 ? "IPv6" : "暂无评分"
+        purityLevel = "muted"
+      }
+      lineType =
+        ippureTarget.residential === null ? "未知" : ippureTarget.residential ? "家宽" : "机房"
+      originTag =
+        ippureTarget.broadcast === null ? "--" : ippureTarget.broadcast ? "广播" : "原生"
+      note = "IPPure"
+    } else if (hasValidIpapi) {
+      puritySource = "ipapi"
+      const sum = resolveIpapiSummary(ipapiRes!, countryCode)
+      purityLabel = sum.label
+      purityLevel = sum.level
+      lineType = sum.lineType
+      originTag = sum.originTag
+      note = sum.note
+    } else if (sameIP || (!hasLanding && hasIppure)) {
+      // IPPure 指定 IP 接口失败时的自身出口兜底
       puritySource = "ippure"
       if (ippure.score !== null) {
         riskValue = Math.round(ippure.score)
@@ -352,14 +385,6 @@ export async function refreshIpData(): Promise<IpCardData> {
       }
       lineType = ippure.residential === null ? "未知" : ippure.residential ? "家宽" : "机房"
       originTag = ippure.broadcast === null ? "--" : ippure.broadcast ? "广播" : "原生"
-    } else if (hasValidIpapi) {
-      puritySource = "ipapi"
-      const sum = resolveIpapiSummary(ipapiRes!, countryCode)
-      purityLabel = sum.label
-      purityLevel = sum.level
-      lineType = sum.lineType
-      originTag = sum.originTag
-      note = sum.note
     } else if (hasIppure) {
       // 出口不同且未配 Key（或 Key 报错）
       puritySource = "mismatch"

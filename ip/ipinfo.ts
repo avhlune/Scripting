@@ -837,6 +837,7 @@ export async function fetchIpapiIs(
   ip: string,
   apiKey: string,
   skipCache = false,
+  timeoutMs = 3800,
 ): Promise<IpapiIsInfo | null> {
   const key = String(apiKey || "").trim()
   if (!ip || !key) return null
@@ -858,7 +859,7 @@ export async function fetchIpapiIs(
           Authorization: `Bearer ${key}`,
         },
       },
-      3800,
+      Math.max(800, timeoutMs),
     )
     if (!res) return emptyIpapiError(ip, "连接失败")
     if (res.status === 401 || res.status === 403) return emptyIpapiError(ip, "Key 无效")
@@ -1088,4 +1089,312 @@ export function detectVpnState(
   }
   if (hasTun) return { vpnOn: true, vpnStatus: "VPN 已连接" }
   return { vpnOn: false, vpnStatus: "直连" }
+}function utf8Bytes(str: string): number[] {
+  const s = String(str)
+  const out: number[] = []
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c < 0x80) {
+      out.push(c)
+    } else if (c < 0x800) {
+      out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f))
+    } else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      const c2 = s.charCodeAt(++i)
+      const cp = 0x10000 + ((c - 0xd800) << 10) + (c2 - 0xdc00)
+      out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f))
+    } else {
+      out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f))
+    }
+  }
+  return out
 }
+
+const SHA256_K = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]
+
+function rotr(x: number, n: number) {
+  return (x >>> n) | (x << (32 - n))
+}
+
+function sha256Raw(bytesIn: number[]): number[] {
+  const bytes = bytesIn.slice()
+  const bitLenHi = Math.floor((bytes.length * 8) / 4294967296)
+  const bitLenLo = (bytes.length * 8) >>> 0
+  bytes.push(0x80)
+  while (bytes.length % 64 !== 56) bytes.push(0)
+  bytes.push((bitLenHi >>> 24) & 255, (bitLenHi >>> 16) & 255, (bitLenHi >>> 8) & 255, bitLenHi & 255)
+  bytes.push((bitLenLo >>> 24) & 255, (bitLenLo >>> 16) & 255, (bitLenLo >>> 8) & 255, bitLenLo & 255)
+
+  const h: number[] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
+  const w: number[] = new Array(64)
+  for (let off = 0; off < bytes.length; off += 64) {
+    for (let i = 0; i < 16; i++) {
+      const j = off + i * 4
+      w[i] = ((bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3]) | 0
+    }
+    for (let i = 16; i < 64; i++) {
+      const x = w[i - 15]
+      const y = w[i - 2]
+      const s0 = rotr(x, 7) ^ rotr(x, 18) ^ (x >>> 3)
+      const s1 = rotr(y, 17) ^ rotr(y, 19) ^ (y >>> 10)
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7]
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
+      const ch = (e & f) ^ (~e & g)
+      const temp1 = (hh + S1 + ch + SHA256_K[i] + w[i]) | 0
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)
+      const maj = (a & b) ^ (a & c) ^ (b & c)
+      const temp2 = (S0 + maj) | 0
+      hh = g; g = f; f = e; e = (d + temp1) | 0
+      d = c; c = b; b = a; a = (temp1 + temp2) | 0
+    }
+    h[0] = (h[0] + a) | 0; h[1] = (h[1] + b) | 0; h[2] = (h[2] + c) | 0; h[3] = (h[3] + d) | 0
+    h[4] = (h[4] + e) | 0; h[5] = (h[5] + f) | 0; h[6] = (h[6] + g) | 0; h[7] = (h[7] + hh) | 0
+  }
+  const out: number[] = []
+  for (let i = 0; i < 8; i++) {
+    out.push((h[i] >>> 24) & 255, (h[i] >>> 16) & 255, (h[i] >>> 8) & 255, h[i] & 255)
+  }
+  return out
+}
+
+function bytesToHex(bytes: number[]): string {
+  let s = ''
+  for (let i = 0; i < bytes.length; i++) s += (bytes[i] >>> 0).toString(16).padStart(2, '0')
+  return s
+}
+
+function hmacSha256Hex(keyStr: string, msgStr: string): string {
+  let key = utf8Bytes(keyStr)
+  if (key.length > 64) key = sha256Raw(key)
+  while (key.length < 64) key.push(0)
+  const ipad = [], opad = []
+  for (let i = 0; i < 64; i++) {
+    ipad.push(key[i] ^ 0x36)
+    opad.push(key[i] ^ 0x5c)
+  }
+  return bytesToHex(sha256Raw(opad.concat(sha256Raw(ipad.concat(utf8Bytes(msgStr))))))
+}
+
+
+// ============================================================
+// IPPure 官网「指定 IP」直连查询（与 ippure.com 搜索框同一接口）
+//   - api.123169.xyz /api/info/ip-risk + /api/info/ip-basic
+//   - 公开会话密钥握手（x-k / x-t = HMAC-SHA256），纯 JS 实现不依赖 WebCrypto
+//   - 直接查询目标落地 IP，不受 my.ippure.com 分流影响，无 Key 也能拿到官网系数
+// ============================================================
+const IPPURE_WEB_BASE = "https://api.123169.xyz"
+const IPPURE_SESSION_STORE_KEY = "ipw_ippure_web_session_v1"
+const IPPURE_BYIP_CACHE_KEY = "ipw_ippure_byip_cache_v1"
+const IPPURE_BYIP_CACHE_FILE =
+  FileManager.appGroupDocumentsDirectory + "/ipw_ippure_byip_cache_v1.json"
+const IPPURE_BYIP_TTL = 10 * 60 * 1000
+
+let ippureWebSessionMem: { k: string; serverTime: number; localTime: number } | null = null
+let ippureWebQueue: Promise<any> = Promise.resolve()
+
+function enqueueIppureWeb<T>(job: () => Promise<T>): Promise<T> {
+  const run = ippureWebQueue.then(job, job)
+  ippureWebQueue = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  return run
+}
+
+function getIppureWebSession() {
+  if (ippureWebSessionMem && ippureWebSessionMem.k) return ippureWebSessionMem
+  const s = readJsonStore(IPPURE_SESSION_STORE_KEY)
+  if (s && s.k) {
+    ippureWebSessionMem = { k: String(s.k), serverTime: Number(s.serverTime) || 0, localTime: Number(s.localTime) || 0 }
+    return ippureWebSessionMem
+  }
+  return null
+}
+
+function setIppureWebSession(s: { k: string; serverTime: number; localTime: number }) {
+  ippureWebSessionMem = s
+  writeJsonStore(IPPURE_SESSION_STORE_KEY, s)
+}
+
+function resHeaderValue(res: any, name: string): string {
+  try {
+    const h = res?.headers || {}
+    const lower = name.toLowerCase()
+    if (h[lower] != null) return String(h[lower])
+    if (h[name] != null) return String(h[name])
+    if (h.map && h.map[lower] != null) return String(h.map[lower])
+    if (typeof h.get === "function") return String(h.get(name) || "")
+  } catch {}
+  return ""
+}
+
+async function ippureSignedGet(path: string, budgetMs: number): Promise<{ ok: boolean; data?: any; error?: string }> {
+  const deadline = Date.now() + Math.max(800, budgetMs)
+  let session = getIppureWebSession()
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const url = IPPURE_WEB_BASE + path
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      "User-Agent": MOBILE_UA,
+      Origin: "https://ippure.com",
+      Referer: "https://ippure.com/",
+    }
+    if (session && session.k) {
+      headers["x-k"] = session.k
+      const nowMs = session.serverTime ? Date.now() - session.localTime + session.serverTime : Date.now()
+      const t = String(Math.round(nowMs))
+      const sig = hmacSha256Hex(session.k, ["GET", url, "", t].join("-"))
+      headers["x-t"] = `${t}-${sig}`
+    }
+
+    const remain = deadline - Date.now()
+    if (remain < 350) return { ok: false, error: "超时" }
+
+    let res: any = null
+    try {
+      res = await fetchWithTimeout(url, { headers }, Math.min(remain, 4200))
+    } catch (e: any) {
+      return { ok: false, error: /timeout/i.test(String(e?.message || e)) ? "超时" : "连接失败" }
+    }
+    if (!res) return { ok: false, error: "连接失败" }
+
+    // 服务端每次下发新 x-k 表示需要（重新）握手：保存密钥与服务器时间偏移后自动重签重试
+    const rk = resHeaderValue(res, "x-k")
+    if (rk) {
+      const rt = Number(resHeaderValue(res, "x-t"))
+      session = { k: rk, serverTime: Number.isFinite(rt) && rt > 0 ? rt : Date.now(), localTime: Date.now() }
+      setIppureWebSession(session)
+      continue
+    }
+
+    if (res.status === 403) return { ok: false, error: "请求被拒" }
+    if (res.status === 429) return { ok: false, error: "请求频繁" }
+    if (!res.ok || res.status >= 400) return { ok: false, error: `HTTP ${res.status || 0}` }
+
+    const body: any = typeof res.json === "function" ? await res.json().catch(() => null) : null
+    if (!body || body.ok !== true || !body.data || typeof body.data !== "object") {
+      return { ok: false, error: "查询失败" }
+    }
+    return { ok: true, data: body.data }
+  }
+  return { ok: false, error: "握手失败" }
+}
+
+function readIppureByipCache(): Record<string, { ts: number; data: IpPureInfo }> {
+  const obj = readJsonStore(IPPURE_BYIP_CACHE_KEY, IPPURE_BYIP_CACHE_FILE)
+  return obj && typeof obj === "object" ? obj : {}
+}
+
+function writeIppureByipCache(ip: string, data: IpPureInfo) {
+  try {
+    const all = readIppureByipCache()
+    all[ip] = { ts: Date.now(), data }
+    const keys = Object.keys(all)
+    if (keys.length > 24) {
+      keys
+        .sort((a, b) => Number(all[a]?.ts || 0) - Number(all[b]?.ts || 0))
+        .slice(0, keys.length - 24)
+        .forEach((k) => delete all[k])
+    }
+    writeJsonStore(IPPURE_BYIP_CACHE_KEY, all, IPPURE_BYIP_CACHE_FILE)
+  } catch {}
+}
+
+function pickBasicGeo(basic: any): { countryCode: string; country: string; city: string } {
+  const geo = basic && typeof basic.geo === "object" ? basic.geo : null
+  if (!geo) return { countryCode: "", country: "", city: "" }
+  for (const key of ["MaxMind", "DB-IP", "IP2Location"]) {
+    const g = geo[key]
+    if (g && typeof g === "object") {
+      const cc = String(g.country_code || "").toUpperCase()
+      if (cc) {
+        return { countryCode: cc, country: COUNTRY_ZH[cc] || cc, city: String(g.city || g.subdivisions || "") }
+      }
+    }
+  }
+  return { countryCode: "", country: "", city: "" }
+}
+
+/** 按目标落地 IP 直查 IPPure 官网系数与属性；失败返回带 error 的对象供上层回退 */
+export async function fetchIppureForIp(ip: string, timeoutMs = 3800): Promise<IpPureInfo> {
+  const target = String(ip || "").trim()
+  const empty: IpPureInfo = {
+    ip: target,
+    isV6: target.includes(":"),
+    score: null,
+    bandName: "",
+    bandLevel: "muted",
+    asnNum: 0,
+    asn: "",
+    org: "",
+    country: "",
+    countryCode: "",
+    city: "",
+    residential: null,
+    broadcast: null,
+  }
+  if (!target) return { ...empty, error: "无目标 IP" }
+
+  const cached = readIppureByipCache()[target]
+  if (cached && cached.data && Date.now() - Number(cached.ts || 0) < IPPURE_BYIP_TTL) {
+    return cached.data
+  }
+
+  return enqueueIppureWeb(async () => {
+    // 排队期间可能已被并发任务写好缓存
+    const again = readIppureByipCache()[target]
+    if (again && again.data && Date.now() - Number(again.ts || 0) < IPPURE_BYIP_TTL) return again.data
+
+    const start = Date.now()
+    const remain = () => Math.max(0, timeoutMs - (Date.now() - start))
+
+    const risk = await ippureSignedGet(`/api/info/ip-risk/${encodeURIComponent(target)}`, remain())
+    if (!risk.ok || risk.data.risk_score === undefined) {
+      return { ...empty, error: risk.error || "系数失败" }
+    }
+    const score = Math.min(100, Math.max(0, Number(risk.data.risk_score)))
+    if (!Number.isFinite(score)) return { ...empty, error: "系数无效" }
+
+    let basicData: any = null
+    if (remain() >= 600) {
+      const basic = await ippureSignedGet(`/api/info/ip-basic/${encodeURIComponent(target)}`, remain())
+      if (basic.ok) basicData = basic.data
+    }
+
+    const band = IPPURE_BANDS.find((b) => Math.round(score) <= b.max) || IPPURE_BANDS[IPPURE_BANDS.length - 1]
+    const asnObj = basicData?.asn || null
+    const asnNum = Number(asnObj?.number) > 0 ? Number(asnObj.number) : 0
+    const geo = pickBasicGeo(basicData)
+
+    const out: IpPureInfo = {
+      ip: target,
+      isV6: target.includes(":"),
+      score,
+      bandName: band.name,
+      bandLevel: band.level,
+      asnNum,
+      asn: asnNum > 0 ? `AS${asnNum}` : "",
+      org: String(asnObj?.organization || "").trim(),
+      country: geo.country,
+      countryCode: geo.countryCode,
+      city: geo.city,
+      residential: typeof asnObj?.is_residential === "boolean" ? asnObj.is_residential : null,
+      broadcast: typeof basicData?.traits?.is_broadcast === "boolean" ? basicData.traits.is_broadcast : null,
+    }
+    writeIppureByipCache(target, out)
+    return out
+  })
+}
+
