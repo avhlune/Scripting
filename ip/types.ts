@@ -35,7 +35,7 @@ export const DEFAULT_SUB: SubCardData = {
   updatedAt: "",
 }
 
-export type PuritySource = "ippure" | "ipapi" | "mismatch" | "fallback" | ""
+export type PuritySource = "ippure" | "ipapi" | "cross" | "mismatch" | "fallback" | ""
 export type PurityLevel = "safe" | "warn" | "orange" | "danger" | "muted"
 
 // IP 检测卡片数据（与 NetworkInfo.sgmodule 逻辑对齐）

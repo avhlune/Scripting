@@ -13,6 +13,8 @@ import {
   fetchAsHolder,
   fetchIpapiIs,
   resolveIpapiSummary,
+  fetchCrossIntel,
+  resolveCrossSummary,
   detectVpnState,
   shortCountry,
   shortCity,
@@ -256,17 +258,17 @@ async function resolveEntrance(
 export async function refreshIpData(): Promise<IpCardData> {
   const prev = getIpData()
   const settings = getIpSettings()
-  // 整体刷新预算：各阶段超时按剩余预算收缩，总耗时控制在约 13.5s 内（小组件 30s 时限）
+  // 小组件整体硬超时约 7s：两阶段合计预留 6.2s 预算，避免超时被系统丢弃
   const startedAt = Date.now()
   const budget = (ms: number) =>
-    Math.max(400, Math.min(ms, 13000 - (Date.now() - startedAt)))
+    Math.max(400, Math.min(ms, 6200 - (Date.now() - startedAt)))
 
   try {
-    // 阶段 1：真实落地(ip-api) + 纯净度(IPPure) + 国内直连(myip4) 三路并行
+    // 阶段 1：真实落地(ip-api) + 纯净度(IPPure 旁证) + 国内直连(myip4) 三路并行
     // 直连探测仅用于后台分流/直连判定（detectVpnState），不再在卡片上展示
     const [landing, ippure, direct] = await Promise.all([
-      fetchIpApi("", 3800),
-      fetchIppure(3800),
+      fetchIpApi("", 3200),
+      fetchIppure(3200),
       fetchDirectInfo(prev.directIp).catch(() => null),
     ])
 
@@ -290,9 +292,9 @@ export async function refreshIpData(): Promise<IpCardData> {
     const landingIp = hasLanding ? landing!.ip : ippure.ip
     const sameIP = hasLanding && hasIppure && landing!.ip === ippure.ip
 
-    // 阶段 2：按需并行（代理软件节点名 → 入口归属、ipapi.is 互补、RIPEstat ASN 持有者）
-    // 入口归属挂在 proxyMeta 之后与 ipapi.is / ASN 查询并行；30 分钟缓存命中时零网络
-    const needIpapi = hasLanding && !sameIP && !!settings.ipapiKey
+    // 阶段 2：按需并行（代理软件节点名 → 入口归属、ipapi.is 主源、3 个免费交叉源、RIPEstat ASN）
+    // ipapi.is 配 Key 后无论是否同出口都查目标落地 IP（10 分钟同 IP 缓存）；交叉源也直接查目标 IP
+    const needIpapi = Boolean(landingIp && settings.ipapiKey)
     const needHolder =
       (sameIP || !hasLanding) &&
       hasIppure &&
@@ -302,11 +304,19 @@ export async function refreshIpData(): Promise<IpCardData> {
     const proxyPromise: Promise<ProxyMeta | null> = hasProxyConfigured()
       ? queryProxyMeta().catch(() => null)
       : Promise.resolve(null)
-    const [proxyMeta, entrance, ipapiRes, asHolder] = await Promise.all([
+    const [proxyMeta, entrance, ipapiRes, asHolder, crossIntel] = await Promise.all([
       proxyPromise,
       proxyPromise.then((m) => resolveEntrance(m, prev, budget).catch(() => EMPTY_ENTRANCE)),
-      needIpapi ? fetchIpapiIs(landingIp, settings.ipapiKey).catch(() => null) : Promise.resolve(null),
+      needIpapi
+        ? fetchIpapiIs(landingIp, settings.ipapiKey, false, budget(3400)).catch(() => null)
+        : Promise.resolve(null),
       needHolder ? fetchAsHolder(ippure.asnNum).catch(() => "") : Promise.resolve(""),
+      fetchCrossIntel(landingIp, budget(3400)).catch(() => ({
+        ip: landingIp,
+        pc: null,
+        iq: null,
+        vd: null,
+      })),
     ])
 
     // 组装基础地理位置与运营商
@@ -330,7 +340,7 @@ export async function refreshIpData(): Promise<IpCardData> {
       (hasLanding ? landing!.asn : ippure.asn) ||
       (hasValidIpapi ? ipapiRes!.asn : "")
 
-    // 组装纯净度字段（完全对标 NetworkInfo.js 的 4 种分支）
+    // 组装纯净度：优先多源交叉验证；交叉源不足 2 个时回退 ipapi.is / IPPure 旧逻辑
     let puritySource: IpCardData["puritySource"] = "fallback"
     let purityLabel = "未评分"
     let purityLevel: IpCardData["purityLevel"] = "muted"
@@ -340,7 +350,36 @@ export async function refreshIpData(): Promise<IpCardData> {
     let ippureMismatchIp = ""
     let note = ""
 
-    if (sameIP || (!hasLanding && hasIppure)) {
+    const intelCount =
+      (hasValidIpapi ? 1 : 0) +
+      (crossIntel.pc ? 1 : 0) +
+      (crossIntel.iq ? 1 : 0) +
+      (crossIntel.vd ? 1 : 0)
+
+    if (intelCount >= 2) {
+      const sum = resolveCrossSummary({
+        ip: landingIp,
+        landing: hasLanding ? landing : null,
+        ipapi: hasValidIpapi ? ipapiRes : null,
+        ippure: hasIppure ? ippure : null,
+        cross: crossIntel,
+      })
+      puritySource = "cross"
+      purityLabel = sum.label
+      purityLevel = sum.level
+      lineType = sum.lineType
+      originTag = sum.originTag
+      riskValue = sum.riskValue
+      note = sum.note
+    } else if (hasValidIpapi) {
+      puritySource = "ipapi"
+      const sum = resolveIpapiSummary(ipapiRes!, countryCode)
+      purityLabel = sum.label
+      purityLevel = sum.level
+      lineType = sum.lineType
+      originTag = sum.originTag
+      note = sum.note
+    } else if (sameIP || (!hasLanding && hasIppure)) {
       puritySource = "ippure"
       if (ippure.score !== null) {
         riskValue = Math.round(ippure.score)
@@ -352,14 +391,6 @@ export async function refreshIpData(): Promise<IpCardData> {
       }
       lineType = ippure.residential === null ? "未知" : ippure.residential ? "家宽" : "机房"
       originTag = ippure.broadcast === null ? "--" : ippure.broadcast ? "广播" : "原生"
-    } else if (hasValidIpapi) {
-      puritySource = "ipapi"
-      const sum = resolveIpapiSummary(ipapiRes!, countryCode)
-      purityLabel = sum.label
-      purityLevel = sum.level
-      lineType = sum.lineType
-      originTag = sum.originTag
-      note = sum.note
     } else if (hasIppure) {
       // 出口不同且未配 Key（或 Key 报错）
       puritySource = "mismatch"
