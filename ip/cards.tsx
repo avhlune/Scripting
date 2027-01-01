@@ -171,7 +171,7 @@ function subRightText(sub: SubCardData): string {
 
 /** 双订阅时的紧凑订阅行：字号比单条小 0.5-1pt，列宽固定让两行进度条对齐 */
 function SubCompactRow({ sub }: { sub: SubCardData }) {
-  const color = !sub.ok||sub.stale ? THEME.dim : sub.vps ? THEME.green : THEME.purple
+  const color = sub.ok ? THEME.green : THEME.dim
   const right = subRightText(sub)
   return (
     <HStack spacing={5} alignment="center" frame={{ maxWidth: "infinity", height: 11 }}>
@@ -346,7 +346,7 @@ export function IpCard({
     // 两条订阅且第二条可用：底栏两行，分隔带整体上移
     const dualSub = Boolean(sub && sub2)
     const subPct = sub ? Math.round(sub.pct * 10) / 10 : 0
-    const subColor = !sub?.ok || sub.stale ? THEME.dim : sub.vps ? THEME.green : THEME.purple
+    const subColor = sub?.ok ? THEME.green : THEME.dim
     const subRemain = sub ? subRemainText(sub) : ''
     const subRight = sub ? subRightText(sub) : ''
 

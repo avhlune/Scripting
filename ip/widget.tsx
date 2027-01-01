@@ -52,7 +52,7 @@ async function main() {
     const cachedSub = subOn ? getSubData() : null
 
 
-    const needIp = !(cachedIp.ok && cachedIp.note!=="刷新失败" && isFresh(cachedIp.updatedAt))
+    const needIp = !(cachedIp.ok && !cachedIp.networkLabel?.includes("Wi-Fi / 蜂窝") && cachedIp.note!=="刷新失败" && isFresh(cachedIp.updatedAt))
     const needSub = wide && subOn && needsTraffic()
 
     if (!needIp && !needSub) {

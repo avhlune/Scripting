@@ -145,6 +145,38 @@ function surgeConnectMs(r:any): number | undefined {
   return undefined
 }
 
+// 只取当前接入类型，不存储 SSID、网关或本机地址。
+export async function currentSurgeNetwork(): Promise<string> {
+  let timer: any
+  try {
+    const s = getProxySettings()
+    if (s.client !== "surge" || !s.secret.trim()) return ""
+    const base = normalizeEndpoint(s.endpoint, DEFAULT_ENDPOINT.surge)
+    const read = async () => {
+      const res = await fetch(`${base}/v1/mcp`, {
+        method: "POST", timeout: 1, allowInsecureRequest: base.startsWith("http://"),
+        headers: { "Content-Type": "application/json", "X-Key": s.secret.trim() },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
+          params: { name: "get_network_summary", arguments: {} } }),
+      })
+      if (!res.ok) return ""
+      const r: any = await res.json()
+      const text = r?.result?.content?.[0]?.text
+      if (!text || r.result.isError) return ""
+      const network = JSON.parse(text)?.network
+      const type = String(network?.type || "").toLowerCase()
+      if (/^wi-?fi$/.test(type)) return "Wi-Fi"
+      if (/^(cellular|mobile|wwan)$/.test(type)) return "蜂窝"
+      if (type === "ethernet") return "有线"
+      if (network?.interface === "en0") return "Wi-Fi"
+      return /^pdp_ip/.test(network?.interface || "") ? "蜂窝" : ""
+    }
+    return await Promise.race([read(), new Promise<string>(resolve => {
+      timer = setTimeout(() => resolve(""), 950)
+    })])
+  } catch { return "" } finally { if (timer != null) clearTimeout(timer) }
+}
+
 async function surgeMeta(s: ProxySettings, host:string, startedAt:number): Promise<ProxyMeta | null> {
   const base = normalizeEndpoint(s.endpoint, DEFAULT_ENDPOINT.surge)
   const h = { "X-Key": s.secret.trim() }
