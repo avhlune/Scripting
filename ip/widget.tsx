@@ -1,3 +1,4 @@
+import { usageDay } from "./proxy"
 import { Widget } from "scripting"
 import { IpCard } from "./cards"
 import { getIpData, refreshIpData } from "./ipcard"
@@ -52,7 +53,7 @@ async function main() {
     const cachedSub = subOn ? getSubData() : null
 
 
-    const needIp = !(cachedIp.ok && !cachedIp.networkLabel?.includes("Wi-Fi / 蜂窝") && cachedIp.note!=="刷新失败" && isFresh(cachedIp.updatedAt))
+    const needIp = !(cachedIp.ok && cachedIp.usageDay===usageDay(Date.now()) && !cachedIp.usageFailed && cachedIp.note!=="刷新失败" && isFresh(cachedIp.updatedAt))
     const needSub = wide && subOn && needsTraffic()
 
     if (!needIp && !needSub) {

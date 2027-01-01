@@ -41,7 +41,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.3.0-beta.8"
+const APP_VERSION = "1.3.0-beta.9"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const gAlert = (m: string) => Dialog.alert(m)
@@ -325,7 +325,7 @@ function GuideView() {
           <Q q="不配也能用" a="落地 IP、归属地、运营商都自动获取；左栏「代理入口」需对接代理软件后才能显示。" />
           <Q q="代理软件对接（可选）" a="用来显示节点名和代理入口（入口 IP、归属地、运营商）。支持 Surge、Stash / Clash(Mihomo)、Loon MCP（入口需手填映射）；Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
           <Q q="流量来源" a="每行可选机场或 Lite-Plus。打开 VPS 开关可直接使用 ZONT。进度与百分比均指剩余量，G 按 GiB 换算。VPS 采用公开探针的数据，机场重置日按到期日推算。" />
-          <Q q="网络状态" a="显示本机网络和本次落地 IP 的协议。切换节点也可能触发变化提醒。刷新失败保留时间并标注缓存。" />
+          <Q q="今日代理流量" a="Surge 汇总本机所有代理节点，↑ 上传、↓ 下载。北京时间每日首次采样起算，排除直连，扣除测速合计后按比例估算上下行。跨日及重启可能漏计。切换出口时优先提示变化。" />
         </Section>
         <Section header={<Text>常见问题</Text>} footer={<Text>{`IP v${APP_VERSION} · 密钥与订阅链接只存本机 Keychain`}</Text>}>
           <Q q="入口显示的是域名？" a="Stash 返回的是节点服务器地址，可能是域名，会自动解析成 IP 并查归属地（解析失败时直接显示域名）；Surge 返回实际连接的入口 IP。入口归属地按入口缓存 30 分钟。" />

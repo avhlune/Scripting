@@ -53,7 +53,8 @@ export interface LoonStatus {
 }
 
 export interface IpCardData {
-  networkLabel?: string
+  usageDay?: number
+  usageFailed?: boolean
   change?: string
   delayMs?: number
   loon?: LoonStatus

@@ -2,7 +2,7 @@
 
 ## IP
 
-落地 IP、网络接口和出口协议、节点名与入口（Surge / Stash / Clash / Loon MCP，Loon 未映射入口时显示连接状态）、两行独立可选机场或 Lite-Plus VPS 流量。
+落地 IP、Surge 今日代理上下行、节点名与入口（Surge / Stash / Clash / Loon MCP，Loon 未映射入口时显示连接状态）、两行独立可选机场或 Lite-Plus VPS 流量。
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
 

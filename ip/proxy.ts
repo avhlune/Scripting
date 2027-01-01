@@ -145,36 +145,67 @@ function surgeConnectMs(r:any): number | undefined {
   return undefined
 }
 
-// 只取当前接入类型，不存储 SSID、网关或本机地址。
-export async function currentSurgeNetwork(): Promise<string> {
-  let timer: any
+type Counters = [number,number,number]
+type Usage = { day:number; at:number; start:number; rows:Record<string,Counters>; up:number; down:number }
+const USAGE_KEY=['ipw','surge','today','v1'].join('_')
+export const usageDay=(ms:number)=>Math.floor((ms+28800000)/86400000)
+function loadUsage():Usage|undefined {
+  try { return Storage.get<Usage>(USAGE_KEY,{shared:true}) || undefined } catch { return undefined }
+}
+
+export function rollUsage(raw:any, now:number, old?:Usage):Usage {
+  const start=Number(raw?.startTime), day=usageDay(now)
+  if(!Number.isFinite(start)||start<=0||!raw?.connector||typeof raw.connector!=='object'||Array.isArray(raw.connector))throw Error('无统计数据')
+  if(old && old.at>=now)return old
+  const same=old?.day===day
+  const continuous=same && old?.start===start
+  const rows: Record<string,Counters> = continuous ? {...old!.rows} : {}
+  let up=same?old!.up:0,down=same?old!.down:0
+  const newSession=start*1000 >= (old?.at??now+1) && usageDay(start*1000)===day
+  for (const [name,v] of Object.entries(raw.connector) as [string,any][]) {
+    if(!name || isBuiltin(name) || /^(?:DIRECT|REJECT)(?:$|[- :])/i.test(name))continue
+    const current:Counters=[v?.out,v?.in,v?.testBytes??0]
+    if(!current.every(n=>Number.isSafeInteger(n)&&n>=0))continue
+    const key='node:'+name
+    const prev=rows[key]
+    rows[key]=current
+    if(!prev&&!continuous&&!newSession)continue
+    const tx=current[0]-(prev?.[0]??0),rx=current[1]-(prev?.[1]??0),tests=current[2]-(prev?.[2]??0)
+    // 单个计数回退时只重建该节点基线，保留其他节点和先前已记用量。
+    if(tx<0||rx<0||tests<0||tx+rx===0)continue
+    const net=Math.max(0,tx+rx-tests)
+    const addUp=Math.round(net*tx/(tx+rx))
+    up+=addUp; down+=net-addUp
+  }
+  return {day,at:now,start,rows,up,down}
+}
+
+function unit(n:number){
+  const k=1024
+  if(n<k)return n+'B'
+  if(n<k**2)return Math.round(n/k)+'K'
+  if(n<k**3)return +(n/k**2).toFixed(n<10*k**2?1:0)+'M'
+  return +(n/k**3).toFixed(2)+'G'
+}
+export function proxyToday():string {
+  const s=getProxySettings()
+  if(s.client!=='surge')return ''
+  const u=loadUsage(), now=Date.now()
+  if(!u || u.day!==usageDay(now))return '今日代理 —'
+  return `今日代理 ↑${unit(u.up)} ↓${unit(u.down)}`
+}
+export async function sampleUsage():Promise<boolean>{
   try {
-    const s = getProxySettings()
-    if (s.client !== "surge" || !s.secret.trim()) return ""
-    const base = normalizeEndpoint(s.endpoint, DEFAULT_ENDPOINT.surge)
-    const read = async () => {
-      const res = await fetch(`${base}/v1/mcp`, {
-        method: "POST", timeout: 1, allowInsecureRequest: base.startsWith("http://"),
-        headers: { "Content-Type": "application/json", "X-Key": s.secret.trim() },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
-          params: { name: "get_network_summary", arguments: {} } }),
-      })
-      if (!res.ok) return ""
-      const r: any = await res.json()
-      const text = r?.result?.content?.[0]?.text
-      if (!text || r.result.isError) return ""
-      const network = JSON.parse(text)?.network
-      const type = String(network?.type || "").toLowerCase()
-      if (/^wi-?fi$/.test(type)) return "Wi-Fi"
-      if (/^(cellular|mobile|wwan)$/.test(type)) return "蜂窝"
-      if (type === "ethernet") return "有线"
-      if (network?.interface === "en0") return "Wi-Fi"
-      return /^pdp_ip/.test(network?.interface || "") ? "蜂窝" : ""
-    }
-    return await Promise.race([read(), new Promise<string>(resolve => {
-      timer = setTimeout(() => resolve(""), 950)
-    })])
-  } catch { return "" } finally { if (timer != null) clearTimeout(timer) }
+    const s=getProxySettings()
+    if(s.client!=='surge')return true
+    if(!s.secret.trim())return false
+    const base=normalizeEndpoint(s.endpoint,DEFAULT_ENDPOINT.surge)
+    const at=Date.now()
+    const raw=await getJson(`${base}/v1/traffic`,{'X-Key':s.secret.trim()},1400)
+    const next=rollUsage(raw,at,loadUsage())
+    Storage.set(USAGE_KEY,next,{shared:true})
+    return true
+  }catch{return false}
 }
 
 async function surgeMeta(s: ProxySettings, host:string, startedAt:number): Promise<ProxyMeta | null> {

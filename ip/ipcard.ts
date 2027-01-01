@@ -3,17 +3,7 @@
 //   - 缓存双通道写入（Storage + App Group 文件），防止沙盒丢数据
 //   - 全并行探测 + 硬超时，确保小组件不超时
 // ============================================================
-import { Device } from 'scripting'
-import { currentSurgeNetwork } from './proxy'
-export function networkInfo(ip:string, current = ""){
-  const proto=/^::ffff:/i.test(ip)?'IPv4':ip.includes(':')?'IPv6':/^\d+(?:\.\d+){3}$/.test(ip)?'IPv4':''
-  if (current) return [current, proto].filter(Boolean).join(" · ")
-  try {
-    const active=Object.entries(Device.networkInterfaces()||{}).filter(([_,list])=>Array.isArray(list)&&list.some((a:any)=>a.address&&!a.isInternal&&!/^(?:fe[89ab]|169\.254\.|0\.|127\.|::1$|::$)/i.test(a.address))).map(([name])=>name)
-    const wifi=active.includes('en0'),cell=active.some(n=>n.startsWith('pdp_ip'))
-    return [wifi?'Wi-Fi':cell?'蜂窝':'',proto].filter(Boolean).join(' · ')
-  }catch{return proto}
-}
+import { sampleUsage, usageDay } from './proxy'
 import { DEFAULT_IP_DATA, IpCardData } from "./types"
 import {
   fetchIpApi,
@@ -236,11 +226,11 @@ export async function refreshIpData(): Promise<IpCardData> {
   try {
     // 阶段 1：真实落地(ip-api) + 属性(IPPure) + 国内直连(myip4) 三路并行
     // 直连探测仅用于后台分流/直连判定（detectVpnState），不再在卡片上展示
-    const [landing, ippure, direct, current] = await Promise.all([
+    const [landing, ippure, direct, usageOK] = await Promise.all([
       fetchIpApi("", 3800),
       fetchIppure(3800),
       fetchDirectInfo(prev.directIp).catch(() => null),
-      currentSurgeNetwork(),
+      sampleUsage(),
     ])
 
     const hasLanding = Boolean(landing && landing.ip)
@@ -322,7 +312,7 @@ export async function refreshIpData(): Promise<IpCardData> {
 
     const data: IpCardData = {
       ok: true,
-      networkLabel:networkInfo(landingIp, current),
+      usageDay:usageDay(Date.now()), usageFailed:!usageOK,
       change: !prev.ok?'':prev.countryCode&&countryCode&&prev.countryCode!==countryCode?`地区 ${prev.countryCode} → ${countryCode}`:prev.ip.toLowerCase()!==landingIp.toLowerCase()?'出口 IP 已变化':'',
       ip: landingIp || "--",
       country,

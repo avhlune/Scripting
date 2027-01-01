@@ -19,7 +19,7 @@ import {
   SubCardData,
 } from "./types"
 import { flagEmoji, getIpSettings } from "./ipcard"
-import { getProxySettings, hasProxyConfigured } from "./proxy"
+import { getProxySettings, hasProxyConfigured, proxyToday } from "./proxy"
 import { maskIP } from "./ipinfo"
 import { fmtGB } from "./sub"
 
@@ -320,7 +320,9 @@ export function IpCard({
         : data.vpnStatus || "检测中"
   const topTitle = data.policyName && data.delayMs ? `${data.policyName} · ${data.delayMs} ms` : data.policyName || fallbackStatus
   const old=data.note==='刷新失败'||(data.ok&&Date.now()-Date.parse(data.updatedAt)>45*60000)
-  const badge=old?'上次结果':!data.ok?'待检测':data.change||data.networkLabel||''
+  const traffic=proxyToday()
+  const label=traffic || (data.ok ? data.ip.includes(':')?'IPv6':'IPv4' : '')
+  const badge=data.change&&!old ? data.change : traffic ? ((old||data.usageFailed) ? label.replace('今日代理','代理缓存') : label) : old?'上次结果':!data.ok?'待检测':label
   const refreshTime = `${old ? "缓存 " : ""}${formatTime(data.updatedAt)}`
 
   // ── 中号 / 大号卡片：左右对称双栏 + 居中更新时间分隔带 + 底栏集成机场流量条 ──
