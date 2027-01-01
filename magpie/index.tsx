@@ -18,7 +18,7 @@ import {
   MAGPIE_KEY,
   MAGPIE_QUOTA_PATH_KEY,
   MAGPIE_CACHE_KEY,
-  hasMagpieConfigured,
+  hasMagpieConfigured, refreshGPT, resetGPT,
   parseMagpieInput,
   refreshMagpieData,
   refreshMagpieWorkBuddyData,
@@ -26,7 +26,7 @@ import {
 } from "./magpie"
 import { WIDGET_OPTIONS } from "./types"
 
-const APP_VERSION = "2.1.0"
+const APP_VERSION = "2.3.0"
 const gPrompt = (o: any) => Dialog.prompt(o)
 const gAlert = (m: string) => Dialog.alert(m)
 const gConfirm = (m: string) => Dialog.confirm(m)
@@ -76,6 +76,7 @@ async function configureMagpie() {
   } else {
     Keychain.remove(MAGPIE_KEY)
   }
+  resetGPT()
   Keychain.remove(MAGPIE_QUOTA_PATH_KEY)
 
   const refreshStartedAt = Date.now()
@@ -109,6 +110,7 @@ async function clearMagpieConfig() {
   if (!ok) return
   Keychain.remove(MAGPIE_ENDPOINT_KEY)
   Keychain.remove(MAGPIE_KEY)
+  resetGPT()
   Keychain.remove(MAGPIE_QUOTA_PATH_KEY)
   Storage.remove(MAGPIE_CACHE_KEY, { shared: true })
   Storage.remove(MAGPIE_CACHE_KEY)
@@ -125,7 +127,7 @@ export default function ConfigView() {
 
   const preview = async (id: string, family: string) => {
     if (on) {
-      const job =
+      const job = id === "gpt" ? refreshGPT() :
         id === "raccoon"
           ? refreshMagpieRaccoonData()
           : id === "workbuddy"
@@ -137,7 +139,7 @@ export default function ConfigView() {
       family: family as any,
       parameters: {
         options: Object.fromEntries(WIDGET_OPTIONS.map((o) => [o.name, o.id])),
-        default: id === "workbuddy" ? "WorkBuddy" : id === "raccoon" ? "小浣熊" : "Magpie",
+        default: id === "gpt" ? "GPT" : id === "workbuddy" ? "WorkBuddy" : id === "raccoon" ? "小浣熊" : "Magpie",
       },
     })
   }
@@ -151,11 +153,11 @@ export default function ConfigView() {
       >
         <Section header={<Text>快速上手</Text>}>
           <Text font={12.5} foregroundStyle={C_SUB}>
-            1. 下方粘贴 Magpie 管理台链接（http://地址:3430/?k=密钥）。{"\n"}2. 桌面添加 Scripting 小组件 → 编辑小组件 → Script 选 Magpie。{"\n"}3. Parameter 填 magpie、workbuddy 或 raccoon（小浣熊）；留空时中号显示 Magpie、小号显示 WorkBuddy。
+            1. 下方粘贴 Magpie 管理台链接（http://地址:3430/?k=密钥）。{"\n"}2. 桌面添加 Scripting 小组件 → 编辑小组件 → Script 选 Magpie。{"\n"}3. Parameter 填 gpt、magpie、workbuddy 或 raccoon（小浣熊）；留空时中号显示 Magpie、小号显示 WorkBuddy。
           </Text>
         </Section>
 
-        <Section header={<Text>Magpie 网关</Text>} footer={<Text>地址与密钥只存本机 Keychain。WorkBuddy / 小浣熊看板共用这份配置。</Text>}>
+        <Section header={<Text>Magpie 网关</Text>} footer={<Text>地址与密钥只存本机 Keychain。GPT / WorkBuddy / 小浣熊看板共用这份配置。</Text>}>
           <HStack spacing={10} alignment="center">
             <Image systemName="circle.fill" font={{ name: "system", size: 8 }} foregroundStyle={on ? "#10B981" : "#F59E0B"} />
             <Text font={14} fontWeight="medium" foregroundStyle={C_TITLE}>{on ? "已配置" : "未配置"}</Text>
@@ -165,7 +167,7 @@ export default function ConfigView() {
           </HStack>
         </Section>
 
-        <Section header={<Text>看板</Text>} footer={<Text>{`Magpie v${APP_VERSION} · 三个看板都支持小号与中号`}</Text>}>
+        <Section header={<Text>看板</Text>} footer={<Text>{`Magpie v${APP_VERSION} · 四个看板都支持小号与中号`}</Text>}>
           {WIDGET_OPTIONS.map((o) => (
             <VStack key={o.id} alignment="leading" spacing={8} padding={{ top: 4, bottom: 4 }}>
               <Text font={15} fontWeight="bold" foregroundStyle={C_TITLE}>{o.name}</Text>

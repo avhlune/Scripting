@@ -14,14 +14,14 @@
   },
   "name": "Magpie",
   "icon": "bird.fill",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "remoteResource": null,
   "contributors": [],
   "localizedDescriptions": {
-    "en": "Magpie gateway usage, WorkBuddy and SenseTime Raccoon credits widgets (small & medium).",
-    "zh": "Magpie 网关今日用量 / WorkBuddy、商汤小浣熊积分小组件（小号与中号）"
+    "en": "Magpie gateway usage, GPT Plus and Team quotas, WorkBuddy and SenseTime Raccoon credits widgets (small & medium).",
+    "zh": "Magpie 网关今日用量 / GPT 双号额度 / WorkBuddy、商汤小浣熊积分小组件（小号与中号）"
   },
   "remoteDefinitionId": null,
-  "description": "Magpie 网关今日用量 / WorkBuddy、商汤小浣熊积分小组件（小号与中号）",
+  "description": "Magpie 网关今日用量 / GPT 双号额度 / WorkBuddy、商汤小浣熊积分小组件（小号与中号）",
   "permissions": null
 }

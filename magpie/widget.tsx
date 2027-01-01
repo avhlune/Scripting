@@ -1,3 +1,5 @@
+import { GPTCard } from "./gpt_card"
+import { cachedGPT, refreshGPT } from "./magpie"
 import { Widget } from "scripting"
 import { MetricBalanceCard } from "./cards"
 import {
@@ -47,6 +49,23 @@ const nextTimeline = () => ({
 
 async function main() {
   const family = (Widget as any).family || "systemSmall"
+  if (['gpt','chatgpt','codex'].includes(String(Widget.parameter || '').trim().toLowerCase())) {
+    const on = hasMagpieConfigured()
+    const old = on ? cachedGPT() : null
+    const resets = old?.plans.flatMap(p => [p.five?.reset, p.week?.reset]) || []
+    const recent = old && Date.now() - old.fetched < FRESH_TTL_MS &&
+      !resets.some(t => t && t > old.fetched && t <= Date.now())
+    const fresh = recent ? old : on ? await withDeadline(refreshGPT()) : null
+    const data = fresh || old
+    const status = !on ? '未配置' : !fresh ? (old ? '缓存' : '刷新失败') :
+      fresh.plans.every(p => !p.five && !p.week) ? '暂无数据' : ''
+    const timeline = nextTimeline()
+    for (const p of data?.plans || []) for (const w of [p.five,p.week]) {
+      if (w?.reset && w.reset > Date.now() && w.reset < timeline.date.getTime()) timeline.date = new Date(w.reset + 1000)
+    }
+    Widget.present(<GPTCard data={data} status={status} small={family === 'systemSmall'} />, timeline)
+    return
+  }
   const id = resolveId(family)
   const getter =
     id === "raccoon"

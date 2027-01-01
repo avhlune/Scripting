@@ -1,4 +1,5 @@
 import { DEFAULT_MAGPIE, DEFAULT_MAGPIE_WORKBUDDY, DEFAULT_RACCOON, WORKBUDDY_ICON_IMAGE, RACCOON_ICON_IMAGE, MetricBalanceData } from "./types"
+import { snapshot, Snapshot } from "./gpt"
 import { fetchWithTimeout } from "./http"
 
 // ============================================================
@@ -904,4 +905,37 @@ export async function refreshMagpieRaccoonData(): Promise<MetricBalanceData | nu
     if (kept) return kept
     return saveState("连接失败", "检查网络或 Magpie 地址")
   }
+}
+
+const GPT_CACHE = 'mgp_gpt_v1'
+export function resetGPT() {
+  Storage.remove(GPT_CACHE, { shared: true })
+  clearCachedCookie()
+}
+export function cachedGPT(): Snapshot | null {
+  try { return Storage.get<Snapshot>(GPT_CACHE, { shared: true }) || null }
+  catch { return null }
+}
+export async function refreshGPT(): Promise<Snapshot | null> {
+  const { endpoint, apiKey } = getMagpieSettings()
+  if (!endpoint || !apiKey) return null
+  const base = normalizeBase(endpoint)
+  try {
+    const cookie = await resolveSessionCookie(base, apiKey)
+    const res = await fetchWithTimeout(`${base}${QUOTAS_PATH}`, {
+      method: 'GET', headers: { Accept: 'application/json', Cookie: cookie },
+      allowInsecureRequest: base.startsWith('http://'),
+    }, 5000)
+    if (!res.ok) {
+      if ([301,302,303,307,308,401,403].includes(res.status)) clearCachedCookie()
+      return null
+    }
+    const rows = await res.json()
+    if (!Array.isArray(rows)) return null
+    const data = snapshot(rows)
+    const current = getMagpieSettings()
+    if (current.endpoint !== endpoint || current.apiKey !== apiKey) return null
+    try { Storage.set(GPT_CACHE, data, { shared: true }) } catch {}
+    return data
+  } catch { return null }
 }

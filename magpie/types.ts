@@ -107,6 +107,7 @@ export const DEFAULT_MAGPIE: MetricBalanceData = {
 // 支持在桌面小组件参数 (Widget.parameter) 中识别的 key 与列表（均支持小号 / 中号）
 export const WIDGET_OPTIONS = [
   { id: "magpie", name: "Magpie", desc: "今日 Tokens、缓存命中率、请求数、成功率与费用", defaultFamily: "systemMedium" },
+  { id: "gpt", name: "GPT", desc: "Plus 和 Team 的 5 小时、周剩余额度与重置时间", defaultFamily: "systemMedium" },
   { id: "workbuddy", name: "WorkBuddy", desc: "账号池剩余积分、今日消耗、已用与启用数", defaultFamily: "systemSmall" },
   { id: "raccoon", name: "小浣熊", desc: "商汤小浣熊积分剩余、今日消耗、已用与启用数", defaultFamily: "systemSmall" },
 ]
