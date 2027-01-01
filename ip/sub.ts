@@ -95,8 +95,13 @@ export function isSubSlotConfigured(slot: SubSlot): boolean {
   const s=getSubSettings(slot);return s.vps || !!s.url.trim()
 }
 
-/** 已配置的槽位（按 1、2 顺序） */
+const TRAFFIC_BAR_KEY='ipw_traffic_bar_enabled'
+export function isTrafficBarEnabled():boolean{try{return Storage.get(TRAFFIC_BAR_KEY,{shared:true})!==false}catch{return true}}
+export function setTrafficBarEnabled(on:boolean){Storage.set(TRAFFIC_BAR_KEY,!!on,{shared:true});return on}
+
+/** 已配置的槽位（按 1、2 顺序）；关闭总开关后不读取或请求任何来源。 */
 export function configuredSubSlots(): SubSlot[] {
+  if(!isTrafficBarEnabled())return []
   return ([1, 2] as SubSlot[]).filter((s) => isSubSlotConfigured(s))
 }
 

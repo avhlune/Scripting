@@ -25,7 +25,7 @@ import {
   getPanelSettings, savePanelSettings, PAGES, PanelPage,
 } from "./proxy"
 import {
-  getSubSettings, SubSettings,
+  getSubSettings, SubSettings, isTrafficBarEnabled, setTrafficBarEnabled,
   saveSubSettings,
   hasSubConfigured,
   hasDualSubConfigured,
@@ -44,7 +44,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.3.0-beta.12"
+const APP_VERSION = "1.3.0-beta.13"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const gAlert = (m: string) => Dialog.alert(m)
@@ -275,6 +275,7 @@ function SubConfigView(){
   const [a,setA]=useState(getSubSettings(1))
   const [b,setB]=useState(getSubSettings(2))
   const [saving,busy]=useState(false)
+  const [showBar,setShowBar]=useState(isTrafficBarEnabled())
   const save=async()=>{
     if(saving)return
     for(const [i,s] of [a,b].entries()) {
@@ -286,6 +287,8 @@ function SubConfigView(){
     busy(true)
     try{
       saveSubSettings({...a,url:a.url.trim(),name:a.name.trim()},1);saveSubSettings({...b,url:b.url.trim(),name:b.name.trim()},2)
+      setTrafficBarEnabled(showBar)
+      if(!showBar){dismiss();Widget.reloadAll();return}
       const pair=await refreshSubData(true)
       Widget.reloadAll()
       const rows=[pair.primary,pair.secondary].filter(Boolean)
@@ -294,6 +297,7 @@ function SubConfigView(){
     }catch{await gAlert('未能保存或读取，请检查流量来源。')}finally{busy(false)}
   }
   return <NavigationStack><List navigationTitle="流量来源" navigationBarTitleDisplayMode="inline" toolbar={{confirmationAction:<Button title={saving?'查询中…':'保存'} action={save}/>}}>
+    <Section header={<Text>底部流量显示</Text>} footer={<Text>关闭后完全隐藏底部流量行并暂停请求，原机场和 VPS 配置会保留。</Text>}><Toggle title="显示底部流量" value={showBar} onChanged={setShowBar}/></Section>
     <SourceFields row={1} s={a} set={setA}/>
     <SourceFields row={2} s={b} set={setB}/>
   </List></NavigationStack>
