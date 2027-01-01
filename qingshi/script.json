@@ -1,0 +1,27 @@
+{
+  "color": "#456AA5",
+  "iconImage": "",
+  "localizedNames": {
+    "zh": "晴时",
+    "en": "QingShi"
+  },
+  "runInApp": true,
+  "entry": "index.tsx",
+  "intentInputTypes": [],
+  "author": {
+    "homepage": "https://github.com/avhlune/Scripting",
+    "name": "avhlune"
+  },
+  "name": "晴时",
+  "icon": "cloud.sun.fill",
+  "version": "1.4.1",
+  "remoteResource": null,
+  "contributors": [],
+  "localizedDescriptions": {
+    "zh": "晴时 · 和风天气、七天日程及节日倒计时",
+    "en": "Weather and holiday countdown"
+  },
+  "remoteDefinitionId": null,
+  "description": "晴时 · 和风天气、七天日程及节日倒计时",
+  "permissions": null
+}

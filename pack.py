@@ -3,7 +3,7 @@
 """把各脚本目录打包成 dist/ 里的导入包
 
 用法：
-    python3 pack.py            # 打包全部（ip、magpie、mijia）
+    python3 pack.py            # 打包全部（ip、magpie、mijia、qingshi）
     python3 pack.py ip         # 只打包 ip
 
 每个脚本产出两个文件（内容一样，源码平铺的 zip，script.json 在根）：
@@ -18,7 +18,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, "dist")
-SCRIPTS = ["ip", "magpie", "mijia"]
+SCRIPTS = ["ip", "magpie", "mijia", "qingshi"]
 
 
 def pack(name):
@@ -31,7 +31,7 @@ def pack(name):
             os.remove(os.path.join(DIST, f))
 
     versioned = os.path.join(DIST, "%s-%s.scripting" % (name, ver))
-    with zipfile.ZipFile(versioned, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(versioned, "w", zipfile.ZIP_STORED if name == "qingshi" else zipfile.ZIP_DEFLATED) as z:
         for root, dirs, files in os.walk(src):
             dirs.sort()
             files.sort()
