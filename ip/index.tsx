@@ -44,7 +44,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.3.0-beta.15"
+const APP_VERSION = "1.3.0-beta.16"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const gAlert = (m: string) => Dialog.alert(m)
@@ -364,7 +364,7 @@ function GuideView() {
     <NavigationStack>
       <List navigationTitle="使用说明" navigationBarTitleDisplayMode="inline" toolbar={{ confirmationAction: <Button title="完成" action={dismiss} /> }}>
         <Section header={<Text>它能做什么</Text>} footer={<Text>看中号或大号小组件；小号只显示节点、落地和右上角信息。</Text>}>
-          <Text font={12.5} foregroundStyle={C_SUB}>查看代理节点与延迟、真实落地地区，以及两行可自由组合的机场或 VPS 流量。三步：配置代理软件 → 配置流量来源 → 桌面添加 Scripting 小组件并选择「IP 流量助手」（内部名称保持 IP）。</Text>
+          <Text font={12.5} foregroundStyle={C_SUB}>查看代理节点与延迟、真实落地地区，以及两行可自由组合的机场或 VPS 流量。三步：配置代理软件 → 配置流量来源 → 桌面添加 Scripting 小组件并选择「IP/流量」（内部名称保持 IP）。</Text>
         </Section>
         <Section header={<Text>客户端支持一览</Text>}>
           <Q q="Surge · 全部可用" a="节点、入口、延迟、落地与两行流量；右上角点击轮换五项：今日代理、自定义分流、60 秒下载曲线、Surge 状态、节点用量排行。分流偏离、非规则模式、资源未就绪或出口变化会优先提醒。" />
@@ -412,7 +412,7 @@ export default function ConfigView() {
   return (
     <NavigationStack>
       <List
-        navigationTitle="IP 流量助手"
+        navigationTitle="IP/流量"
         navigationBarTitleDisplayMode="large"
         toolbar={{
           confirmationAction: (
@@ -426,7 +426,7 @@ export default function ConfigView() {
           ),
         }}
       >
-        <Section header={<Text>这是什么</Text>} footer={<Text>三步：① 配代理软件 → ② 配流量来源 → ③ 桌面添加 Scripting 小组件（建议中号）并选择「IP 流量助手」（内部名称保持 IP）。不需要在桌面小组件里填写参数。</Text>}>
+        <Section header={<Text>这是什么</Text>} footer={<Text>三步：① 配代理软件 → ② 配流量来源 → ③ 桌面添加 Scripting 小组件（建议中号）并选择「IP/流量」（内部名称保持 IP）。不需要在桌面小组件里填写参数。</Text>}>
           <Text font={13} fontWeight="semibold" foregroundStyle={C_TITLE}>代理节点与延迟 · 落地信息 · 两行机场/VPS流量</Text>
           <Text font={12} foregroundStyle={C_SUB}>Surge：全部功能可用（含右上角五项轮换）。</Text>
           <Text font={12} foregroundStyle={C_SUB}>Loon / Stash：基础卡片和两行流量可用；右上角五项为 Surge 专属。</Text>

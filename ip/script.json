@@ -2,8 +2,8 @@
   "color": "#7C3AED",
   "iconImage": "",
   "localizedNames": {
-    "zh": "IP 流量助手",
-    "en": "IP Flow"
+    "zh": "IP/流量",
+    "en": "IP / Flow"
   },
   "runInApp": true,
   "entry": "index.tsx",
@@ -14,14 +14,14 @@
   },
   "name": "IP",
   "icon": "antenna.radiowaves.left.and.right",
-  "version": "1.3.0-beta.15",
+  "version": "1.3.0-beta.16",
   "remoteResource": null,
   "contributors": [],
   "localizedDescriptions": {
     "en": "IP check widget: proxy entrance & landing IP, node name (Surge / Stash / Clash / Loon) and subscription traffic.",
-    "zh": "IP 流量助手：代理落地、两行机场/VPS 流量与 Surge 监控"
+    "zh": "IP/流量：代理落地、两行机场/VPS 流量与 Surge 监控"
   },
   "remoteDefinitionId": null,
-  "description": "IP 流量助手：代理落地、两行机场/VPS 流量与 Surge 监控",
+  "description": "IP/流量：代理落地、两行机场/VPS 流量与 Surge 监控",
   "permissions": null
 }
