@@ -167,17 +167,17 @@ function TopBar({
           lineLimit={1}
           minScaleFactor={0.7}
         >
-          {model.currentTemp}
+          {model.errorMessage ? "--" : model.currentTemp}
         </Text>
 
         <VStack alignment="center" spacing={2} frame={{ width: compact ? 50 : 56 }}>
           <HStack frame={{ width: compact ? 50 : 56 }}>
             <Text font={10} fontWeight="semibold" foregroundStyle={fg} monospacedDigit>
-              {model.todayMin}
+              {model.errorMessage ? "--" : model.todayMin}
             </Text>
             <Spacer />
             <Text font={10} fontWeight="semibold" foregroundStyle={fg} monospacedDigit>
-              {model.todayMax}
+              {model.errorMessage ? "--" : model.todayMax}
             </Text>
           </HStack>
 
@@ -200,7 +200,7 @@ function TopBar({
               shape: { type: "rect", cornerRadius: 4, style: "continuous" },
             }}
           >
-            {model.aqiValue} - {model.aqiDesc}
+            {model.errorMessage ? "--" : model.aqiValue} - {model.aqiDesc}
           </Text>
         </VStack>
       </HStack>
@@ -425,7 +425,7 @@ function SmallWeatherWidget({
 
       <HStack alignment="firstTextBaseline" spacing={6}>
         <Text font={34} fontDesign="rounded" foregroundStyle={fg} monospacedDigit>
-          {model.currentTemp}°
+          {model.errorMessage ? "--" : model.currentTemp}°
         </Text>
         <Spacer />
         <VStack alignment="trailing" spacing={2}>
@@ -439,10 +439,10 @@ function SmallWeatherWidget({
               shape: { type: "rect", cornerRadius: 4, style: "continuous" },
             }}
           >
-            {model.aqiValue} {model.aqiDesc}
+            {model.errorMessage ? "--" : model.aqiValue} {model.aqiDesc}
           </Text>
           <Text font={10} foregroundStyle={fg} opacity={0.9} monospacedDigit>
-            {model.todayMin}° / {model.todayMax}°
+            {model.errorMessage ? "--" : model.todayMin}° / {model.errorMessage ? "--" : model.todayMax}°
           </Text>
         </VStack>
       </HStack>
@@ -525,10 +525,10 @@ function AccessoryWeatherWidget({
       />
       <VStack alignment="leading" spacing={1}>
         <Text font={13} fontWeight="semibold" lineLimit={1}>
-          {model.currentTemp}° · {model.aqiValue} {model.aqiDesc}
+          {model.errorMessage ? "--" : model.currentTemp}° · {model.errorMessage ? "--" : model.aqiValue} {model.aqiDesc}
         </Text>
         <Text font={10} lineLimit={1}>
-          {model.events[0] ? model.events[0].title : model.bottomText}
+          {model.errorMessage || model.weatherStale ? model.bottomText : (model.events[0]?.title || model.bottomText)}
         </Text>
       </VStack>
     </HStack>

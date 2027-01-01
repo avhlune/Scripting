@@ -92,11 +92,10 @@ export function cacheGet<T>(key: string, allowSeconds?: number): T | null {
   try {
     const entry = Storage.get<{ value: T; time: number }>(CACHE_PREFIX + key, STORAGE_OPTS)
     if (!entry || typeof entry !== "object") return null
-    if (allowSeconds && allowSeconds > 0) {
-      if (Date.now() - entry.time > allowSeconds * 1000) {
-        return null
-      }
-    }
+    // 系统时间回调后，未来的缓存不能继续命中。
+    const age = Date.now() - entry.time
+    if (!Number.isFinite(entry.time) || age < 0) return null
+    if (allowSeconds && allowSeconds > 0 && age > allowSeconds * 1000) return null
     return entry.value ?? null
   } catch {
     return null

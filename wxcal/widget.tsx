@@ -6,7 +6,7 @@ import { WeatherWidgetView } from "./src/WidgetView"
 async function run() {
   const config = loadConfig()
   const model = await buildWidgetModel(config)
-  const refreshMinutes = Math.max(5, config.refreshMinutes || 30)
+  const refreshMinutes = model.errorMessage || model.weatherStale ? 5 : Math.max(5, config.refreshMinutes || 30)
 
   Widget.present(
     <WeatherWidgetView model={model} config={config} />,

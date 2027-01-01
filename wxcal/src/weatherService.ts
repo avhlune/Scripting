@@ -135,6 +135,7 @@ export interface WidgetModel {
   bottomText: string
   isAlert: boolean
   updatedAt: string
+  weatherStale?: boolean
   errorMessage?: string
 }
 
@@ -286,11 +287,13 @@ export async function getLocationArea(
 
 export async function getCaiyunData(
   locationStr: string,
-  config: WidgetConfig
+  config: WidgetConfig,
+  onFailure?: (message: string) => void
 ): Promise<CaiyunResponse | null> {
   const cached = cacheGet<CaiyunResponse>("CaiyunCache", 120)
   if (cached?.result) return cached
 
+  let reason = "天气请求失败，请检查网络或彩云密钥"
   try {
     const url = `https://api.caiyunapp.com/v2.5/${encodeURIComponent(
       config.caiyunApiKey
@@ -298,16 +301,20 @@ export async function getCaiyunData(
     const resp = await fetch(url, { signal: AbortSignal.timeout(10000) })
     if (resp.ok) {
       const data = (await resp.json()) as CaiyunResponse
-      if (data?.result) {
+      if (data?.result?.realtime && data.result.daily) {
         cacheSet("CaiyunCache", data)
         return data
       }
     }
   } catch (e) {
-    console.error("彩云天气请求失败:", e)
+    if (/证书|證書|certificate|NSURLErrorDomain.*-120[1-6]/i.test(String(e))) {
+      reason = "证书异常，请检查日期和网络"
+    }
   }
 
-  return cacheGet<CaiyunResponse>("CaiyunCache")
+  onFailure?.(reason)
+  console.warn(reason)
+  return cacheGet<CaiyunResponse>("CaiyunCache", 3 * 3600)
 }
 
 export async function getLunarInfo(date: Date): Promise<LunarInfo> {
@@ -319,7 +326,7 @@ export async function getLunarInfo(date: Date): Promise<LunarInfo> {
   // 先尝试抓取万年历网页中对应的农历与节假日字段，失败则回退到系统中国农历 DateFormatter
   try {
     const dayIndex = date.getDate() - 1
-    const resp = await fetch("https://wannianrili.51240.com/", {
+    const resp = await fetch("https://wannianrili.bmcx.com/", {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
@@ -328,8 +335,11 @@ export async function getLunarInfo(date: Date): Promise<LunarInfo> {
     })
     if (resp.ok) {
       const html = await resp.text()
+      if (!html.includes(`${date.getFullYear()}年 ${todayKey.slice(5, 7)}月`)) {
+        return getLocalChineseLunar(date)
+      }
       const nongliMatch = html.match(
-        new RegExp(`id=["']wnrl_k_you_id_${dayIndex}["'][\s\S]*?wnrl_k_you_id_wnrl_nongli[^>]*>([^<]+)<`)
+        new RegExp(`id=["']wnrl_k_you_id_${dayIndex}["'][\\s\\S]*?wnrl_k_you_id_wnrl_nongli[^>]*>([^<]+)<`)
       )
       const bzlMatches = [...html.matchAll(/class=["'][^"']*wnrl_td_bzl[^"']*["'][^>]*>([^<]*)</g)]
       const infoLunarText = nongliMatch?.[1]?.trim() ?? ""
@@ -527,8 +537,9 @@ export async function buildWidgetModel(config: WidgetConfig): Promise<WidgetMode
 
   const showYY = config.showYY || config.numberOfEvents <= 0
 
+  let weatherIssue = ""
   const [caiyun, locationArea, lunar, events, hitokoto] = await Promise.all([
-    getCaiyunData(locationStr, config),
+    getCaiyunData(locationStr, config, message => { weatherIssue = message }),
     getLocationArea(locationStr, config),
     getLunarInfo(now),
     showYY ? Promise.resolve([]) : getUpcomingEvents(now, config),
@@ -556,10 +567,10 @@ export async function buildWidgetModel(config: WidgetConfig): Promise<WidgetMode
       hitokoto,
       hourly: [],
       daily: [],
-      bottomText: "未加载到天气数据，请检查彩云天气 API Key 或网络",
+      bottomText: weatherIssue || "未加载到天气数据，请检查彩云天气 API Key 或网络",
       isAlert: true,
       updatedAt: dfUpdated.string(now),
-      errorMessage: "未加载到天气数据",
+      errorMessage: weatherIssue || "未加载到天气数据",
     }
   }
 
@@ -658,10 +669,11 @@ export async function buildWidgetModel(config: WidgetConfig): Promise<WidgetMode
     showYY,
     events,
     hitokoto,
-    hourly,
-    daily,
-    bottomText,
-    isAlert,
+    weatherStale: Boolean(weatherIssue),
+    hourly: weatherIssue ? [] : hourly,
+    daily: weatherIssue ? [] : daily,
+    bottomText: weatherIssue ? `缓存 · ${weatherIssue}` : bottomText,
+    isAlert: isAlert || Boolean(weatherIssue),
     updatedAt: dfUpdated.string(now),
   }
 }
