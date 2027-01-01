@@ -4,6 +4,8 @@ import { Script } from "scripting"
 // 各看板数据模型定义
 // ============================================================
 
+export const GPT_ICON_IMAGE = loadIcon("assets/gpt-icon.png")
+
 // WorkBuddy 独立吉祥物图标
 export const WORKBUDDY_ICON_IMAGE = loadIcon(
   "assets/workbuddy-icon.png",

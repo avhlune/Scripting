@@ -1,3 +1,4 @@
+import { GPT_ICON_IMAGE } from './types'
 import { HStack, VStack, Spacer, Text, Circle } from 'scripting'
 import { BrandHeaderIcon, ProgressBar, RefreshButton } from './cards'
 import { THEME as T, remainColor, formatTime } from './theme'
@@ -54,7 +55,7 @@ export function GPTCard({ data, status, small }: { data: Snapshot | null; status
   const hint = status || (stale ? '旧数据' : data ? formatTime(oldest) : '待更新')
   return <VStack spacing={0} padding={small ? 10 : 13} widgetBackground={T.bg}>
     <HStack spacing={4} frame={{height:20}}>
-      <BrandHeaderIcon svgCode={GPT_LOGO} size={small ? 15 : 17} />
+      <BrandHeaderIcon iconImage={GPT_ICON_IMAGE} svgCode={GPT_ICON_IMAGE ? undefined : GPT_LOGO} size={small ? 17 : 19} />
       <Label text={small ? 'GPT 剩余' : 'GPT · 剩余额度'} size={small ? 12 : 14} color={T.text} bold />
       <Spacer minLength={0} />
       {small ? null : <Circle fill={status || stale ? T.orange : T.green} frame={{width:6,height:6}} />}
