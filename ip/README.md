@@ -1,10 +1,15 @@
 # IP 小组件
 
-Scripting 桌面小组件：中号左栏代理入口（入口 IP、归属地、运营商），右栏落地 IP、中文归属地、运营商、纯净度、家宽/机房与原生/广播，支持显示节点名，中号底栏可显示机场流量。
+Scripting 桌面小组件：中号左栏代理入口（入口 IP、归属地、运营商），右栏落地 IP、中文归属地、运营商、家宽/机房与原生/广播，支持显示节点名，中号底栏可显示机场流量。
+
+## 网络与流量
+
+右上显示本机网络和本次出口协议，IP 或国家变化时提示一次。两行分别选择机场或公开 Lite-Plus，配置保存在 Keychain。开启 VPS 默认使用 ZONT，使用探针统计、非商家账单。机场按天自动更新，VPS 跟随组件或按钮。
 
 ## 安装
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
+
 
 ## 添加到桌面
 
@@ -22,8 +27,7 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
   - Loon MCP：规则模式下读取选中节点，入口映射可选。无入口时中号和大号左栏显示刷新时的 VPN 连接时长、路由模式、总连接数及代理和直连数量。
   - Shadowrocket、圈X、Egern 没有对外接口，读不到节点名，其余信息正常。
 - 每次刷新 IP 时检测当前节点延迟，显示在节点名后。Loon 取本次测速最后一个毫秒值，Surge 优先显示本次检测请求到代理入口的 TCP 建连耗时，缺失时尝试策略测速。Clash 系通过客户端测试 gstatic 204。直连、超时或无有效结果时省略。
-- **机场订阅**：填订阅链接，中号底栏显示剩余流量和重置天数；支持第二条订阅（可选），两条时底栏显示两行。
-- **ipapi.is Key**：纯净度提示「出口不同」时填，免费申请 https://ipapi.is/ 。
+- **流量来源**：中、大号底栏最多两行，各自选机场或 VPS。关闭 VPS 且订阅链接留空时该行隐藏。支持公开 HTTPS Lite-Plus 的 /api/nodes 和 /api/recent/{uuid}，其他用户请在保存前替换面板地址、UUID 和名称。仅在开启 VPS 后访问选定面板。
 - **隐私**：IP 打码（`1.*.*.1`）、隐藏代理入口省市。
 
 密钥和订阅链接只存本机 Keychain。

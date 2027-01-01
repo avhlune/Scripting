@@ -14,14 +14,14 @@
   },
   "name": "IP",
   "icon": "antenna.radiowaves.left.and.right",
-  "version": "1.3.0-beta.3",
+  "version": "1.3.0-beta.6",
   "remoteResource": null,
   "contributors": [],
   "localizedDescriptions": {
-    "en": "IP check widget: proxy entrance & landing IP, purity, node name (Surge / Stash / Clash / Loon) and subscription traffic.",
-    "zh": "IP 检测小组件：代理入口与落地 IP、纯净度、节点名（支持 Surge / Stash / Clash / Loon）、机场流量"
+    "en": "IP check widget: proxy entrance & landing IP, node name (Surge / Stash / Clash / Loon) and subscription traffic.",
+    "zh": "IP 检测小组件：代理入口与落地 IP、节点名（支持 Surge / Stash / Clash / Loon）、网络状态、机场与 VPS 流量"
   },
   "remoteDefinitionId": null,
-  "description": "IP 检测小组件：代理入口与落地 IP、纯净度、节点名（支持 Surge / Stash / Clash / Loon）、机场流量",
+  "description": "IP 检测小组件：代理入口与落地 IP、节点名（支持 Surge / Stash / Clash / Loon）、网络状态、机场与 VPS 流量",
   "permissions": null
 }

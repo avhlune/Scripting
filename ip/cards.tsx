@@ -140,13 +140,6 @@ export function ProgressBar({
 // ═════════════════════════════════════════════════════════════════
 // 2. IP 与订阅卡片（小号纯净 IP + 中号双栏底栏集成机场流量）
 // ═════════════════════════════════════════════════════════════════
-function purityColor(level: IpCardData["purityLevel"]) {
-  if (level === "safe") return THEME.green
-  if (level === "warn") return THEME.yellow
-  if (level === "orange") return THEME.orange
-  if (level === "danger") return THEME.red
-  return THEME.dim
-}
 
 function formatOrgAsn(isp: string, asn: string): string {
   const o = (isp || "").trim()
@@ -165,6 +158,8 @@ function subRemainText(sub: SubCardData): string {
 }
 
 function subRightText(sub: SubCardData): string {
+  if (!sub.ok) return "无数据"
+  if (sub.stale) return "缓存"
   return sub.daysToReset > 0
     ? `${sub.daysToReset}天重置`
     : sub.expireText
@@ -176,12 +171,12 @@ function subRightText(sub: SubCardData): string {
 
 /** 双订阅时的紧凑订阅行：字号比单条小 0.5-1pt，列宽固定让两行进度条对齐 */
 function SubCompactRow({ sub }: { sub: SubCardData }) {
-  const color = THEME.purple
+  const color = !sub.ok||sub.stale ? THEME.dim : sub.vps ? THEME.green : THEME.purple
   const right = subRightText(sub)
   return (
     <HStack spacing={5} alignment="center" frame={{ maxWidth: "infinity", height: 11 }}>
       <Image
-        systemName="paperplane.fill"
+        systemName={sub.vps?"server.rack":"paperplane.fill"}
         font={{ name: "system", size: 8.5 }}
         foregroundStyle={color}
       />
@@ -206,7 +201,7 @@ function SubCompactRow({ sub }: { sub: SubCardData }) {
       >
         {subRemainText(sub)}
       </Text>
-      <ProgressBar value={Math.max(0, 100 - sub.pct)} color={color} height={3} />
+      <ProgressBar value={sub.ok ? Math.max(0, 100 - sub.pct) : 0} color={color} height={3} />
       <Text
         font={8.5}
         fontWeight="bold"
@@ -216,7 +211,7 @@ function SubCompactRow({ sub }: { sub: SubCardData }) {
         minScaleFactor={0.8}
         frame={{ width: 24, alignment: "trailing" }}
       >
-        {`${Math.round(Math.max(0, 100 - sub.pct))}%`}
+        {sub.ok ? `${Math.round(Math.max(0, 100 - sub.pct))}%` : "—"}
       </Text>
       {right ? (
         <Text
@@ -275,19 +270,6 @@ export function IpCard({
   const vpnColor = data.vpnOn ? THEME.green : THEME.dim
   const lineType = data.lineType || data.isNative || "--"
   const originTag = data.originTag || data.isHomeBroadband || "--"
-  const pLevel: IpCardData["purityLevel"] =
-    data.purityLevel && data.purityLevel !== "muted"
-      ? data.purityLevel
-      : data.riskValue >= 0
-        ? data.riskValue > 70
-          ? "danger"
-          : data.riskValue > 50
-            ? "orange"
-            : data.riskValue > 40
-              ? "warn"
-              : "safe"
-        : "muted"
-  const pColor = purityColor(pLevel)
   const lineTone: "green" | "orange" | "blue" | "dim" =
     lineType === "家宽"
       ? "green"
@@ -334,21 +316,9 @@ export function IpCard({
         ? "VPN 未连接"
         : data.vpnStatus || "检测中"
   const topTitle = data.policyName && data.delayMs ? `${data.policyName} · ${data.delayMs} ms` : data.policyName || fallbackStatus
-  const purityText =
-    data.purityLabel && data.purityLabel !== "--"
-      ? data.purityLabel
-      : data.riskValue >= 0
-        ? `${Math.round(data.riskValue)}% 风险`
-        : "未评分"
-  const refreshTime = formatTime(data.updatedAt)
-  const sourceBadge =
-    data.puritySource === "ipapi"
-      ? data.note || "ipapi.is"
-      : data.puritySource === "mismatch"
-        ? data.note || "出口不同"
-        : data.puritySource === "ippure"
-          ? "IPPure"
-          : data.note || ""
+  const old=data.note==='刷新失败'||(data.ok&&Date.now()-Date.parse(data.updatedAt)>45*60000)
+  const badge=old?'上次结果':!data.ok?'待检测':data.change||data.networkLabel||''
+  const refreshTime = `${old ? "缓存 " : ""}${formatTime(data.updatedAt)}`
 
   // ── 中号 / 大号卡片：左右对称双栏 + 居中更新时间分隔带 + 底栏集成机场流量条 ──
   if (wide) {
@@ -374,18 +344,11 @@ export function IpCard({
 
     const hasSubBar = Boolean(sub)
     // 两条订阅且第二条可用：底栏两行，分隔带整体上移
-    const dualSub = Boolean(sub && sub2 && sub2.ok)
+    const dualSub = Boolean(sub && sub2)
     const subPct = sub ? Math.round(sub.pct * 10) / 10 : 0
-    const subColor = THEME.purple
-    const subRemain = sub && sub.totalBytes > 0 ? `剩 ${fmtGB(sub.remainBytes)}G` : "待更新"
-    const subRight =
-      sub && sub.daysToReset > 0
-        ? `${sub.daysToReset}天重置`
-        : sub && sub.expireText
-          ? `到期 ${sub.expireText.slice(5)}`
-          : sub && sub.totalBytes > 0
-            ? `总 ${fmtGB(sub.totalBytes)}G`
-            : ""
+    const subColor = !sub?.ok || sub.stale ? THEME.dim : sub.vps ? THEME.green : THEME.purple
+    const subRemain = sub ? subRemainText(sub) : ''
+    const subRight = sub ? subRightText(sub) : ''
 
     return (
       <VStack
@@ -394,7 +357,7 @@ export function IpCard({
         padding={{ top: 10, bottom: 9, leading: 14, trailing: 14 }}
         widgetBackground={THEME.bg}
       >
-        {/* 顶栏：策略名 + 纯净度 + 刷新 */}
+        {/* 顶栏：策略名 + 刷新 */}
         <HStack spacing={6} alignment="center" frame={{ height: 20 }}>
           <Image
             systemName={data.policyName ? "shield.lefthalf.filled" : "globe"}
@@ -411,19 +374,7 @@ export function IpCard({
             {topTitle}
           </Text>
           <Spacer minLength={6} />
-          <HStack spacing={4} alignment="center">
-            <Circle fill={pColor} frame={{ width: 6, height: 6 }} />
-            <Text
-              font={10}
-              fontWeight="bold"
-              foregroundStyle={pColor}
-              monospacedDigit
-              lineLimit={1}
-              minScaleFactor={0.78}
-            >
-              {purityText}
-            </Text>
-          </HStack>
+          <Text font={10.5} fontWeight="semibold" foregroundStyle={old||data.change?THEME.orange:THEME.accent} lineLimit={1} minScaleFactor={0.65}>{badge}</Text>
           <RefreshButton serviceId="ip" />
         </HStack>
 
@@ -608,9 +559,9 @@ export function IpCard({
             frame={{ maxWidth: "infinity" }}
           >
             <Image
-              systemName="paperplane.fill"
+              systemName={sub.vps?"server.rack":"paperplane.fill"}
               font={{ name: "system", size: 9.5 }}
-              foregroundStyle={THEME.purple}
+              foregroundStyle={subColor}
             />
             <Text
               font={9.5}
@@ -624,14 +575,14 @@ export function IpCard({
             <Text
               font={9.5}
               fontWeight="bold"
-              foregroundStyle={THEME.purple}
+              foregroundStyle={subColor}
               monospacedDigit
               lineLimit={1}
               minScaleFactor={0.75}
             >
               {subRemain}
             </Text>
-            <ProgressBar value={Math.max(0, 100 - subPct)} color={subColor} height={4} />
+            <ProgressBar value={sub.ok ? Math.max(0, 100 - subPct) : 0} color={subColor} height={4} />
             <Text
               font={9}
               fontWeight="bold"
@@ -639,7 +590,7 @@ export function IpCard({
               monospacedDigit
               lineLimit={1}
             >
-              {`${Math.round(Math.max(0, 100 - subPct))}%`}
+              {sub.ok ? `${Math.round(Math.max(0, 100 - subPct))}%` : "—"}
             </Text>
             {subRight ? (
               <Text
@@ -661,7 +612,7 @@ export function IpCard({
             frame={{ maxWidth: "infinity" }}
           >
             <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
-              {sourceBadge ? `来源 ${sourceBadge}` : "IP 与纯净度检测"}
+              落地 IP
             </Text>
             <Spacer minLength={4} />
             <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1}>
@@ -740,7 +691,7 @@ export function IpCard({
 
       <Spacer minLength={4.5} />
 
-      {/* 属性标签 + 纯净度 */}
+      {/* 属性标签 */}
       <HStack spacing={5} alignment="center" frame={{ maxWidth: "infinity" }}>
         {lineType && lineType !== "--" ? (
           <TagText text={lineType} fg={lineColor} font={9.5} />
@@ -749,33 +700,6 @@ export function IpCard({
           <TagText text={originTag} fg={originColor} font={9.5} />
         ) : null}
         <Spacer minLength={3} />
-        {data.puritySource === "ippure" && data.riskValue >= 0 ? (
-          <HStack spacing={1.5} alignment="lastTextBaseline">
-            <Text
-              font={10}
-              fontWeight="bold"
-              foregroundStyle={pColor}
-              monospacedDigit
-              lineLimit={1}
-              minScaleFactor={0.78}
-            >
-              {`${Math.round(data.riskValue)}%`}
-            </Text>
-            <Text font={8} foregroundStyle={THEME.dim} lineLimit={1}>
-              风险
-            </Text>
-          </HStack>
-        ) : (
-          <Text
-            font={9}
-            fontWeight="bold"
-            foregroundStyle={pColor}
-            lineLimit={1}
-            minScaleFactor={0.7}
-          >
-            {purityText}
-          </Text>
-        )}
       </HStack>
 
       <Spacer minLength={3.5} />
@@ -788,7 +712,7 @@ export function IpCard({
           lineLimit={1}
           minScaleFactor={0.65}
         >
-          {sourceBadge || "--"}
+          {badge}
         </Text>
         <Spacer minLength={4} />
         <Text

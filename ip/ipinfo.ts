@@ -1,14 +1,4 @@
-// ============================================================
-// IP 探测与纯净度解析层（与 NetworkInfo.sgmodule 逻辑完全对齐）
-//   1. 真实落地：ip-api.com（含 hosting/proxy/mobile/as 中文地区）
-//   2. 国内直连：myip4.ipip.net/json（纯 IPv4；失败降级腾讯/花生壳取完整 IPv4 + speedtest.cn 补归属地）
-//      —— 仅用于后台分流/直连判定（detectVpnState），不再在卡片上展示
-//   3. 纯净度主源：my.ippure.com/v1/info + RIPEstat ASN 持有者（30 天缓存）
-//   4. 纯净度互补：当 IPPure 出口与真实落地不同（或超时）且配置了 ipapi.is Key，
-//      用 Authorization: Bearer <key> 查询 api.ipapi.is/?q=<落地IP>（同 IP 缓存 10 分钟）
-// ============================================================
 import { fetch, Device } from "scripting"
-import type { PurityLevel } from "./types"
 
 const DIRECT_URL = "https://myip4.ipip.net/json"
 const DIRECT_FALLBACK_QQ_URL = "https://vv.video.qq.com/checktime?otype=json"
@@ -16,16 +6,10 @@ const DIRECT_FALLBACK_ORAY_URL = "https://ddns.oray.com/checkip"
 const SPEEDTEST_IP_URL = "https://api-v3.speedtest.cn/ip"
 const IPAPI_FIELDS = "status,country,countryCode,regionName,city,isp,org,as,hosting,proxy,mobile,query"
 const IPPURE_URL = "https://my.ippure.com/v1/info"
-const IPAPI_IS_URL = "https://api.ipapi.is/?q="
 const ASN_URL = "https://stat.ripe.net/data/as-overview/data.json?resource=AS"
 
 const ASN_TTL = 30 * 24 * 3600 * 1000
 const ASN_RETRY = 3600 * 1000
-const IPAPI_IS_TTL = 10 * 60 * 1000
-const IPAPI_IS_CACHE_KEY = "ipw_ipapi_is_cache_v2"
-const IPAPI_IS_CACHE_FILE =
-  FileManager.appGroupDocumentsDirectory + "/ipw_ipapi_is_cache_v2.json"
-
 const MOBILE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 
@@ -53,9 +37,6 @@ export interface DirectInfo {
 export interface IpPureInfo {
   ip: string
   isV6: boolean
-  score: number | null
-  bandName: string
-  bandLevel: PurityLevel
   asnNum: number
   asn: string
   org: string
@@ -65,54 +46,6 @@ export interface IpPureInfo {
   residential: boolean | null
   broadcast: boolean | null
   error?: string
-}
-
-export interface IpapiIsInfo {
-  ip: string
-  isDatacenter: boolean
-  isVpn: boolean
-  isProxy: boolean
-  isTor: boolean
-  isAbuser: boolean
-  isMobile: boolean
-  companyType: string
-  asnType: string
-  companyScore: string
-  asnScore: string
-  org: string
-  asn: string
-  regCountry: string
-  locCountry: string
-  broadcast: boolean | null
-  error?: string
-}
-
-// IPPure 官网 6 档映射
-const IPPURE_BANDS: { max: number; name: string; level: PurityLevel }[] = [
-  { max: 15, name: "极度纯净", level: "safe" },
-  { max: 25, name: "纯净", level: "safe" },
-  { max: 40, name: "中性", level: "safe" },
-  { max: 50, name: "轻度风险", level: "warn" },
-  { max: 70, name: "中度风险", level: "orange" },
-  { max: 100, name: "极度风险", level: "danger" },
-]
-
-// ipapi.is abuser_score 分级映射
-const IPAPI_RISK_LEVELS: Record<string, { rank: number; name: string; level: PurityLevel }> = {
-  "very low": { rank: 1, name: "极低风险", level: "safe" },
-  low: { rank: 2, name: "低风险", level: "safe" },
-  elevated: { rank: 3, name: "轻度风险", level: "warn" },
-  high: { rank: 4, name: "高风险", level: "orange" },
-  "very high": { rank: 5, name: "极高风险", level: "danger" },
-}
-
-const IPAPI_TYPE_ZH: Record<string, string> = {
-  hosting: "机房",
-  isp: "家宽",
-  business: "商宽",
-  education: "教育网",
-  government: "政府",
-  banking: "金融",
 }
 
 const COUNTRY_ZH: Record<string, string> = {
@@ -722,7 +655,7 @@ export async function fetchDirectInfo(prevDirectIp = ""): Promise<DirectInfo | n
   }
 }
 
-/** 查询 IPPure 纯净度 */
+/** 查询网络归属和地址类型 */
 export async function fetchIppure(timeoutMs = 3800): Promise<IpPureInfo> {
   try {
     const res: any = await fetchWithTimeout(
@@ -739,23 +672,10 @@ export async function fetchIppure(timeoutMs = 3800): Promise<IpPureInfo> {
     if (!data || !data.ip) return emptyIppureError("无返回数据")
 
     const ip = String(data.ip).trim()
-    const rawScore = data.fraudScore
-    const numScore =
-      rawScore !== null && rawScore !== undefined && rawScore !== "" && Number.isFinite(Number(rawScore))
-        ? Math.min(100, Math.max(0, Number(rawScore)))
-        : null
-    const band =
-      numScore === null
-        ? null
-        : IPPURE_BANDS.find((b) => Math.round(numScore) <= b.max) ||
-          IPPURE_BANDS[IPPURE_BANDS.length - 1]
     const asnNum = Number(data.asn) > 0 ? Number(data.asn) : 0
     return {
       ip,
       isV6: ip.includes(":"),
-      score: numScore,
-      bandName: band ? band.name : "",
-      bandLevel: band ? band.level : "muted",
       asnNum,
       asn: asnNum > 0 ? `AS${asnNum}` : "",
       org: String(data.asOrganization || "").trim(),
@@ -775,9 +695,6 @@ function emptyIppureError(error: string): IpPureInfo {
   return {
     ip: "",
     isV6: false,
-    score: null,
-    bandName: "",
-    bandLevel: "muted",
     asnNum: 0,
     asn: "",
     org: "",
@@ -829,180 +746,6 @@ export async function fetchAsHolder(asnNum: number): Promise<string> {
   } catch {
     writeJsonStore(key, { name: known, ts: now, failed: true })
     return known
-  }
-}
-
-/** ipapi.is 按指定 IP 补查（Authorization: Bearer，同 IP 缓存 10 分钟） */
-export async function fetchIpapiIs(
-  ip: string,
-  apiKey: string,
-  skipCache = false,
-): Promise<IpapiIsInfo | null> {
-  const key = String(apiKey || "").trim()
-  if (!ip || !key) return null
-
-  const now = Date.now()
-  if (!skipCache) {
-    const cached = readJsonStore(IPAPI_IS_CACHE_KEY, IPAPI_IS_CACHE_FILE)
-    if (cached && cached.ip === ip && cached.data && now - Number(cached.ts || 0) < IPAPI_IS_TTL) {
-      return cached.data as IpapiIsInfo
-    }
-  }
-
-  try {
-    const res: any = await fetchWithTimeout(
-      `${IPAPI_IS_URL}${encodeURIComponent(ip)}`,
-      {
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${key}`,
-        },
-      },
-      3800,
-    )
-    if (!res) return emptyIpapiError(ip, "连接失败")
-    if (res.status === 401 || res.status === 403) return emptyIpapiError(ip, "Key 无效")
-    if (res.status === 429) return emptyIpapiError(ip, "额度已满")
-    if (!res.ok) return emptyIpapiError(ip, `HTTP ${res.status}`)
-
-    const data: any = await res.json().catch(() => null)
-    if (!data || typeof data !== "object") return emptyIpapiError(ip, "无返回数据")
-    if (data.error) return emptyIpapiError(ip, String(data.error).slice(0, 28))
-    if (typeof data.is_datacenter === "undefined" && typeof data.is_vpn === "undefined") {
-      return emptyIpapiError(ip, "Key 未生效")
-    }
-
-    const company = data.company && typeof data.company === "object" ? data.company : null
-    const asnObj = data.asn && typeof data.asn === "object" ? data.asn : null
-    const locObj = data.location && typeof data.location === "object" ? data.location : null
-    const regCountry =
-      normCountryCode(asnObj?.country || asnObj?.country_code) ||
-      normCountryCode(company?.country_code || company?.country)
-    const locCountry = normCountryCode(locObj?.country_code || locObj?.country)
-    const parsed: IpapiIsInfo = {
-      ip: String(data.ip || ip).trim(),
-      isDatacenter: Boolean(data.is_datacenter),
-      isVpn: Boolean(data.is_vpn),
-      isProxy: Boolean(data.is_proxy),
-      isTor: Boolean(data.is_tor),
-      isAbuser: Boolean(data.is_abuser),
-      isMobile: Boolean(data.is_mobile),
-      companyType: company?.type ? String(company.type).toLowerCase() : "",
-      asnType: asnObj?.type ? String(asnObj.type).toLowerCase() : "",
-      companyScore: company?.abuser_score ? String(company.abuser_score) : "",
-      asnScore: asnObj?.abuser_score ? String(asnObj.abuser_score) : "",
-      org: String(company?.name || asnObj?.org || "").trim(),
-      asn: asnObj && Number(asnObj.asn) > 0 ? `AS${Number(asnObj.asn)}` : "",
-      regCountry,
-      locCountry,
-      broadcast: regCountry && locCountry ? regCountry !== locCountry : null,
-    }
-    writeJsonStore(IPAPI_IS_CACHE_KEY, { ip, ts: now, data: parsed }, IPAPI_IS_CACHE_FILE)
-    return parsed
-  } catch (e: any) {
-    const msg = String(e?.message || e || "")
-    return emptyIpapiError(ip, /timeout/i.test(msg) ? "超时" : "连接失败")
-  }
-}
-
-function normCountryCode(value: any): string {
-  const s = String(value || "").trim().toUpperCase()
-  return /^[A-Z]{2}$/.test(s) ? s : ""
-}
-
-function emptyIpapiError(ip: string, error: string): IpapiIsInfo {
-  return {
-    ip,
-    isDatacenter: false,
-    isVpn: false,
-    isProxy: false,
-    isTor: false,
-    isAbuser: false,
-    isMobile: false,
-    companyType: "",
-    asnType: "",
-    companyScore: "",
-    asnScore: "",
-    org: "",
-    asn: "",
-    regCountry: "",
-    locCountry: "",
-    broadcast: null,
-    error,
-  }
-}
-
-function parseIpapiRisk(scoreText: string) {
-  const m = String(scoreText || "").match(/\((Very Low|Low|Elevated|High|Very High)\)/i)
-  if (!m) return null
-  return IPAPI_RISK_LEVELS[m[1].toLowerCase()] || null
-}
-
-export function resolveIpapiSummary(
-  item: IpapiIsInfo,
-  fallbackCountryCode = "",
-): {
-  label: string
-  level: PurityLevel
-  lineType: string
-  originTag: string
-  note: string
-} {
-  const r1 = parseIpapiRisk(item.companyScore)
-  const r2 = parseIpapiRisk(item.asnScore)
-  let best = r1 && r2 ? (r1.rank >= r2.rank ? r1 : r2) : r1 || r2
-  if (!best) {
-    if (item.isTor || item.isAbuser) best = IPAPI_RISK_LEVELS.high
-    else if (item.isVpn || item.isProxy) best = IPAPI_RISK_LEVELS.elevated
-    else best = IPAPI_RISK_LEVELS.low
-  }
-  if ((item.isTor || item.isAbuser) && best.rank < IPAPI_RISK_LEVELS.high.rank) {
-    best = IPAPI_RISK_LEVELS.high
-  }
-
-  let lineType = ""
-  if (item.isDatacenter || item.companyType === "hosting" || item.asnType === "hosting") {
-    lineType = "机房"
-  } else if (item.isMobile) {
-    lineType = "移动网络"
-  } else {
-    lineType = IPAPI_TYPE_ZH[item.companyType] || IPAPI_TYPE_ZH[item.asnType] || "常规"
-  }
-
-  const tags = [
-    item.isTor ? "Tor" : "",
-    item.isVpn ? "VPN" : "",
-    item.isProxy ? "代理" : "",
-    item.isAbuser ? "滥用" : "",
-  ].filter(Boolean)
-
-  let isBroadcast: boolean | null =
-    typeof item.broadcast === "boolean" ? item.broadcast : null
-  if (isBroadcast === null) {
-    const reg = normCountryCode(item.regCountry)
-    const loc = normCountryCode(item.locCountry) || normCountryCode(fallbackCountryCode)
-    if (reg && loc) isBroadcast = reg !== loc
-  }
-
-  const originTag =
-    isBroadcast !== null
-      ? isBroadcast
-        ? "广播"
-        : "原生"
-      : tags.length > 0
-        ? tags.join("·")
-        : "ipapi.is"
-  const note =
-    isBroadcast !== null && tags.length > 0
-      ? `${tags.join("·")} · ipapi.is`
-      : "ipapi.is"
-
-  return {
-    label: best.name,
-    level: best.level,
-    lineType,
-    originTag,
-    note,
   }
 }
 

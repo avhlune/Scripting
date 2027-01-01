@@ -19,16 +19,14 @@ import {
 import {
   getIpSettings,
   saveIpSettings,
-  hasIpapiConfigured,
-  probeIpapiKey,
   refreshIpData,
 } from "./ipcard"
 import {
-  getSubSettings,
+  getSubSettings, SubSettings, ZONT_PANEL, ZONT_ID,
   saveSubSettings,
   hasSubConfigured,
   hasDualSubConfigured,
-  refreshSubSlot,
+
   refreshSubData,
 } from "./sub"
 import { SubCardData } from "./types"
@@ -43,8 +41,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.3.0-beta.3"
-const IPAPI_SITE_URL = "https://ipapi.is/"
+const APP_VERSION = "1.3.0-beta.6"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const gAlert = (m: string) => Dialog.alert(m)
@@ -207,7 +204,6 @@ function ProxyConfigView() {
 function IpConfigView() {
   const dismiss = Navigation.useDismiss()
   const init = getIpSettings()
-  const [apiKey, setApiKey] = useState(init.ipapiKey)
   const [markIP, setMarkIP] = useState(init.markIP)
   const [hidePlace, setHidePlace] = useState(Boolean(init.hideEntrancePlace))
 
@@ -221,29 +217,15 @@ function IpConfigView() {
             <Button
               title="保存"
               action={async () => {
-                const key = apiKey.trim()
-                saveIpSettings({ ipapiKey: key, markIP, hideEntrancePlace: hidePlace })
+                saveIpSettings({ markIP, hideEntrancePlace: hidePlace })
                 dismiss()
-                const probe = key ? await probeIpapiKey(key) : ""
                 await refreshIpData().catch(() => null)
                 Widget.reloadAll()
-                if (key) await gAlert(`已保存。\n\n${probe}`)
               }}
             />
           ),
         }}
       >
-        <Section
-          header={<Text>ipapi.is 互补（可选）</Text>}
-          footer={
-            <Text>
-              某些节点会把 my.ippure.com 单独分流，导致纯净度测的不是你的真实落地。填免费 Key（每天 1,000 次）后，出口不同时自动改用 ipapi.is 查真实落地，同 IP 缓存 10 分钟。
-            </Text>
-          }
-        >
-          <TextField title="API Key" value={apiKey} prompt="留空则只用 IPPure" onChanged={setApiKey} />
-          <LinkRow icon="safari" title="打开 ipapi.is 申请免费 Key" action={() => openUrl(IPAPI_SITE_URL)} />
-        </Section>
         <Section
           header={<Text>显示与隐私</Text>}
           footer={<Text>打码会把 IP 中间两段换成星号（如 1.*.*.1）；隐藏省市后，入口归属地只留国家。</Text>}
@@ -257,75 +239,49 @@ function IpConfigView() {
 }
 
 // ─────────────────────── 机场订阅 ───────────────────────
-function subSummary(label: string, d: SubCardData): string {
-  return d.ok
-    ? `✓ ${label}：${d.name}\n剩余：${(d.remainBytes / 1024 ** 3).toFixed(2)} GB\n已用：${d.pct}%${d.expireText ? `\n到期：${d.expireText}` : ""}`
-    : `✗ ${label}：已保存，但没读到流量信息。确认链接能在浏览器打开，且响应头带 subscription-userinfo。`
+function subSummary(d: SubCardData | null) {
+  if (!d?.ok) return d?.vps ? 'VPS 未读到限额或用量，请检查公开面板和节点 UUID。' : '未读到订阅流量，请检查链接与订阅响应头。'
+  const gib=(n:number)=>(n/1024**3).toFixed(2)
+  return `${d.name}${d.stale?' · 缓存或旧采样':''}\n剩余 ${gib(d.remainBytes)} / ${gib(d.totalBytes)} GiB\n已用 ${gib(d.usedBytes)} GiB · ${d.pct.toFixed(1)}%\n${new Date(d.updatedAt).toLocaleString()}`
 }
-
-function SubConfigView() {
-  const dismiss = Navigation.useDismiss()
-  const init = getSubSettings(1)
-  const init2 = getSubSettings(2)
-  const [url, setUrl] = useState(init.url)
-  const [name, setName] = useState(init.name)
-  const [url2, setUrl2] = useState(init2.url)
-  const [name2, setName2] = useState(init2.name)
-
-  return (
-    <NavigationStack>
-      <List
-        navigationTitle="机场订阅"
-        navigationBarTitleDisplayMode="inline"
-        toolbar={{
-          confirmationAction: (
-            <Button
-              title="保存"
-              action={async () => {
-                const u1 = url.trim()
-                const u2 = url2.trim()
-                saveSubSettings({ name: name.trim(), url: u1 }, 1)
-                saveSubSettings({ name: name2.trim(), url: u2 }, 2)
-                dismiss()
-                if (!u1 && !u2) {
-                  Widget.reloadAll()
-                  return
-                }
-                const [d1, d2] = await Promise.all([
-                  u1 ? refreshSubSlot(1).catch(() => null) : Promise.resolve(null),
-                  u2 ? refreshSubSlot(2).catch(() => null) : Promise.resolve(null),
-                ])
-                Widget.reloadAll()
-                const parts: string[] = []
-                if (u1) parts.push(d1 ? subSummary(u2 ? "订阅 1" : "订阅", d1) : "✗ 订阅 1：读取失败")
-                if (u2) parts.push(d2 ? subSummary(u1 ? "订阅 2" : "订阅", d2) : "✗ 订阅 2：读取失败")
-                await gAlert(parts.join("\n\n"))
-              }}
-            />
-          ),
-        }}
-      >
-        <Section
-          header={<Text>订阅链接</Text>}
-          footer={<Text>机场名、总量、已用、到期都从订阅响应头自动读取。配置后显示在中号卡片底栏。订阅每日零点后自动拉取一次（机场限频保护），不随小组件刷新按钮更新；此处保存会立即强制拉一次。</Text>}
-        >
-          <TextField title="订阅 URL" value={url} onChanged={setUrl} />
-          <TextField title="机场名（留空自动读）" value={name} onChanged={setName} />
-        </Section>
-        <Section
-          header={<Text>订阅 2（可选）</Text>}
-          footer={
-            <Text>
-              有第二个机场时再填，格式同上（同样从响应头读取流量）。两条都可用时，中号底栏显示两行流量条；留空则只显示一条。
-            </Text>
-          }
-        >
-          <TextField title="订阅 2 URL" value={url2} prompt="可选，留空不显示" onChanged={setUrl2} />
-          <TextField title="机场名（留空自动读）" value={name2} onChanged={setName2} />
-        </Section>
-      </List>
-    </NavigationStack>
-  )
+function SourceFields({row,s,set}:{row:number,s:SubSettings,set:(s:SubSettings)=>void}){
+  const change=(p:Partial<SubSettings>)=>set({...s,...p})
+  return <Section header={<Text>{`第 ${row} 行 · ${s.vps?'VPS':'机场'}`}</Text>}
+    footer={<Text>{s.vps?'读取 Lite-Plus 公开节点和最新网络采样。切换到机场仍保留 VPS 设置。':'订阅链接留空可隐藏本行。机场每日自动刷新一次，切换类型保留原链接。'}</Text>}>
+    <Toggle title="使用 VPS 流量" value={s.vps} onChanged={v=>change({vps:v})} />
+    {s.vps ? <VStack spacing={8} alignment="leading">
+      <TextField title="名称" value={s.vpsName} prompt="自动读取" onChanged={v=>change({vpsName:v})} />
+      <TextField title="面板" value={s.panel} prompt="https://…" onChanged={v=>change({panel:v})} />
+      <TextField title="节点 UUID" value={s.uuid} onChanged={v=>change({uuid:v,vpsName:s.vpsName==='ZONT'&&v!==ZONT_ID?'':s.vpsName})} />
+      <Button title="填入 ZONT" buttonStyle="bordered" action={()=>change({panel:ZONT_PANEL,uuid:ZONT_ID,vpsName:'ZONT'})} />
+    </VStack> : <VStack spacing={8} alignment="leading">
+      <SecureField title="订阅 URL" value={s.url} prompt="留空隐藏" onChanged={v=>change({url:v})} />
+      <TextField title="名称" value={s.name} prompt="自动读取" onChanged={v=>change({name:v})} />
+    </VStack>}
+  </Section>
+}
+function SubConfigView(){
+  const dismiss=Navigation.useDismiss()
+  const [a,setA]=useState(getSubSettings(1))
+  const [b,setB]=useState(getSubSettings(2))
+  const [saving,busy]=useState(false)
+  const save=async()=>{
+    if(saving)return
+    for(const s of [a,b])if(s.vps&&(!/^https:\/\/[^\s?#@]+$/i.test(s.panel.trim())||!s.uuid.trim())){await gAlert('请填写 HTTPS 面板根地址和节点 UUID');return}
+    busy(true)
+    try{
+      saveSubSettings({...a,url:a.url.trim(),name:a.name.trim()},1);saveSubSettings({...b,url:b.url.trim(),name:b.name.trim()},2)
+      const pair=await refreshSubData(true)
+      Widget.reloadAll()
+      const rows=[pair.primary,pair.secondary].filter(Boolean)
+      if(rows.length)await gAlert(rows.map(subSummary).join('\n\n'))
+      dismiss()
+    }catch{await gAlert('未能保存或读取，请检查流量来源。')}finally{busy(false)}
+  }
+  return <NavigationStack><List navigationTitle="流量来源" navigationBarTitleDisplayMode="inline" toolbar={{confirmationAction:<Button title={saving?'查询中…':'保存'} action={save}/>}}>
+    <SourceFields row={1} s={a} set={setA}/>
+    <SourceFields row={2} s={b} set={setB}/>
+  </List></NavigationStack>
 }
 
 // ─────────────────────── 使用说明 ───────────────────────
@@ -350,14 +306,14 @@ function GuideView() {
           <Q q="3. 完成" a="回到桌面即可显示。右上角圆形按钮可手动刷新。" />
         </Section>
         <Section header={<Text>卡片内容</Text>}>
-          <Q q="小号" a="节点名、落地 IP、中文归属地、运营商、家宽/机房与原生/广播、纯净度、更新时间。" />
-          <Q q="中号" a="左栏代理入口（入口 IP、国旗归属地、运营商），右栏代理落地（直连时显示当前出口）；配置机场订阅后底栏显示剩余流量与重置天数（最多两条，两条时显示两行）。" />
+          <Q q="小号" a="节点名、落地 IP、中文归属地、运营商、家宽/机房与原生/广播、更新时间。" />
+          <Q q="中号" a="左栏代理入口（入口 IP、国旗归属地、运营商），右栏代理落地（直连时显示当前出口）；配置流量来源后底栏显示剩余流量与重置天数（最多两条，两条时显示两行）。" />
         </Section>
         <Section header={<Text>哪些要配置</Text>}>
-          <Q q="不配也能用" a="落地 IP、归属地、运营商、纯净度都自动获取；左栏「代理入口」需对接代理软件后才能显示。" />
+          <Q q="不配也能用" a="落地 IP、归属地、运营商都自动获取；左栏「代理入口」需对接代理软件后才能显示。" />
           <Q q="代理软件对接（可选）" a="用来显示节点名和代理入口（入口 IP、归属地、运营商）。支持 Surge、Stash / Clash(Mihomo)、Loon MCP（入口需手填映射）；Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
-          <Q q="机场订阅（可选）" a="支持两条订阅：填第一条订阅链接，中号底栏显示流量；有第二个机场可再填「订阅 2」，底栏改为两行显示，两条并行刷新、各自缓存。" />
-          <Q q="ipapi.is Key（可选）" a="纯净度提示「出口不同」时再填，免费申请。" />
+          <Q q="流量来源" a="每行可选机场或 Lite-Plus。打开 VPS 开关可直接使用 ZONT。进度与百分比均指剩余量，G 按 GiB 换算。VPS 采用公开探针的数据，机场重置日按到期日推算。" />
+          <Q q="网络状态" a="显示本机网络和本次落地 IP 的协议。切换节点也可能触发变化提醒。刷新失败保留时间并标注缓存。" />
         </Section>
         <Section header={<Text>常见问题</Text>} footer={<Text>{`IP v${APP_VERSION} · 密钥与订阅链接只存本机 Keychain`}</Text>}>
           <Q q="入口显示的是域名？" a="Stash 返回的是节点服务器地址，可能是域名，会自动解析成 IP 并查归属地（解析失败时直接显示域名）；Surge 返回实际连接的入口 IP。入口归属地按入口缓存 30 分钟。" />
@@ -380,7 +336,6 @@ export default function ConfigView() {
   const subOn = hasSubConfigured()
   const ipSet = getIpSettings()
   const ipSummary = [
-    hasIpapiConfigured() ? "ipapi.is 已启用" : "仅 IPPure",
     ipSet.markIP ? "打码" : "",
     ipSet.hideEntrancePlace ? "隐藏省市" : "",
   ]
@@ -390,7 +345,7 @@ export default function ConfigView() {
   const preview = async (family: string) => {
     await Promise.all([
       refreshIpData().catch(() => null),
-      subOn ? refreshSubData(true).catch(() => null) : Promise.resolve(null),
+      subOn ? refreshSubData().catch(() => null) : Promise.resolve(null),
     ])
     await Widget.preview({ family: family as any })
   }
@@ -432,8 +387,8 @@ export default function ConfigView() {
           />
           <StatusRow
             on={subOn}
-            title="机场订阅"
-            sub={hasDualSubConfigured() ? "两条订阅 · 显示在中号卡片底栏" : "可选 · 显示在中号卡片底栏（最多两条）"}
+            title="流量来源"
+            sub={hasDualSubConfigured() ? "两行 · 机场或 VPS" : "机场或 VPS · 最多两行"}
             button={subOn ? "修改" : "去配置"}
             action={async () => {
               await Navigation.present(<SubConfigView />)
@@ -443,7 +398,7 @@ export default function ConfigView() {
           <StatusRow
             on={true}
             title="IP 检测与隐私"
-            sub={`开箱即用 · ${ipSummary}`}
+            sub={ipSummary || "IP 与归属地显示"}
             button="设置"
             action={async () => {
               await Navigation.present(<IpConfigView />)

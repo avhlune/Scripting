@@ -18,6 +18,11 @@ export const SUB2_DATA_KEY = "ipw_sub2_data"
 export type SubSlot = 1 | 2
 
 export interface SubSettings {
+  vps: boolean
+  vpsName: string
+  panel: string
+  uuid: string
+  rev?: string
   name: string // 可选覆盖，留空用订阅里的名字
   url: string
 }
@@ -54,26 +59,33 @@ const SLOT_KEYS: Record<SubSlot, SlotKeys> = {
 }
 
 const SUB_FETCH_TIMEOUT_MS = 6000 // 单条订阅请求超时
-const SUB_TOTAL_BUDGET_MS = 8000 // 两条并行刷新的整体上限
+
 
 export function getSubSettings(slot: SubSlot = 1): SubSettings {
   const k = SLOT_KEYS[slot]
   const str = (key: string) => {
     try { return Keychain.contains(key) ? Keychain.get(key) || "" : "" } catch { return "" }
   }
-  return { name: str(k.name), url: str(k.url) }
+  const extra=(()=>{try{return JSON.parse(str(k.url+'_source')||'{}')||{}}catch{return {}}})()
+  return { name: str(k.name), url: str(k.url),vps:extra.vps===true,vpsName:extra.vpsName??'ZONT',panel:extra.panel??ZONT_PANEL,uuid:extra.uuid??ZONT_ID,rev:extra.rev||'' }
 }
 
 export function saveSubSettings(s: SubSettings, slot: SubSlot = 1) {
   const k = SLOT_KEYS[slot]
   try {
+    const old=getSubSettings(slot)
+    const changed=old.vps!==s.vps||old.url!==s.url||old.panel!==s.panel||old.uuid!==s.uuid||old.name!==s.name||old.vpsName!==s.vpsName
+    const rev=changed?String(Date.now())+'-'+Math.random():old.rev
+    Keychain.set(k.url+'_source',JSON.stringify({vps:s.vps,panel:s.panel,uuid:s.uuid,vpsName:s.vpsName,rev}),{ accessibility:'first_unlock_this_device' })
     Keychain.set(k.name, s.name || "", { accessibility: "first_unlock_this_device" })
     Keychain.set(k.url, s.url || "", { accessibility: "first_unlock_this_device" })
-  } catch {}
+    const verified=getSubSettings(slot)
+    if(verified.vps!==s.vps||verified.url!==s.url||verified.uuid!==s.uuid||verified.panel!==s.panel||verified.name!==s.name||verified.vpsName!==s.vpsName)throw Error('配置保存失败')
+  } catch {throw Error('钥匙串未保存')}
 }
 
 export function isSubSlotConfigured(slot: SubSlot): boolean {
-  return !!getSubSettings(slot).url.trim()
+  const s=getSubSettings(slot);return s.vps || !!s.url.trim()
 }
 
 /** 已配置的槽位（按 1、2 顺序） */
@@ -93,6 +105,7 @@ export function hasDualSubConfigured(): boolean {
 
 function saveSubSlotData(slot: SubSlot, d: SubCardData) {
   const k = SLOT_KEYS[slot]
+  if((d.rev||'')!==(getSubSettings(slot).rev||''))return
   const json = JSON.stringify(d)
   try { FileManager.writeAsStringSync(k.file, json) } catch {}
   try {
@@ -135,7 +148,9 @@ export function getSubSlotData(slot: SubSlot = 1): SubCardData {
       }
     }
   } catch {}
-  return best ? { ...DEFAULT_SUB, ...best } : DEFAULT_SUB
+  const s=getSubSettings(slot)
+  if(!best || (best.rev||'')!==(s.rev||'') || !!best.vps!==s.vps)return {...DEFAULT_SUB,rev:s.rev,vps:s.vps,name:s.vps?s.vpsName||'VPS':s.name||'机场'}
+  return {...DEFAULT_SUB,...best,stale:best.stale||(s.vps&&Date.now()-Date.parse(best.updatedAt)>45*60000)}
 }
 
 function toPair(list: SubCardData[]): SubPair {
@@ -228,6 +243,10 @@ export async function refreshSubSlot(slot: SubSlot = 1): Promise<SubCardData> {
   const s = getSubSettings(slot)
   const prev = getSubSlotData(slot)
 
+  const fail=()=>{const d={...prev,stale:true,rev:s.rev};saveSubSlotData(slot,d);return d}
+  if(s.vps){
+    try {const d={...await loadVps(s),rev:s.rev};saveSubSlotData(slot,d);return d} catch {return fail()}
+  }
   if (!s.url.trim()) {
     const d: SubCardData = { ...DEFAULT_SUB, name: s.name || "机场订阅", updatedAt: new Date().toISOString() }
     saveSubSlotData(slot, d)
@@ -247,12 +266,7 @@ export async function refreshSubSlot(slot: SubSlot = 1): Promise<SubCardData> {
     )
 
     const info = parseUserInfo(headerValue(res, "subscription-userinfo"))
-    if (!res.ok || !info) {
-      const d: SubCardData = { ...prev, name: s.name || prev.name, updatedAt: new Date().toISOString() }
-      saveSubSlotData(slot, d)
-      return d
-    }
-
+    if (!res.ok || !info || !info.total) return fail()
     // 名字：设置里的优先，否则用订阅 head 里的
     const headName = parseName(headerValue(res, "content-disposition"))
     const name = (s.name || "").trim() || headName || prev.name || "机场订阅"
@@ -298,7 +312,7 @@ export async function refreshSubSlot(slot: SubSlot = 1): Promise<SubCardData> {
 
     const d: SubCardData = {
       ...DEFAULT_SUB,
-      ok: true,
+      ok: true, rev:s.rev,
       name,
       usedBytes,
       totalBytes,
@@ -316,8 +330,7 @@ export async function refreshSubSlot(slot: SubSlot = 1): Promise<SubCardData> {
     saveSubSlotData(slot, d)
     return d
   } catch (e) {
-    console.log("机场订阅刷新失败:", e)
-    return { ...prev, updatedAt: new Date().toISOString() }
+    return fail()
   }
 }
 
@@ -327,7 +340,7 @@ function refreshSlotWithBudget(slot: SubSlot, ms: number): Promise<SubCardData> 
   return Promise.race([
     refreshSubSlot(slot).catch(() => getSubSlotData(slot)),
     new Promise<SubCardData>((resolve) => {
-      timer = setTimeout(() => resolve(getSubSlotData(slot)), ms)
+      timer = setTimeout(() => resolve({...getSubSlotData(slot),stale:true}), ms)
     }),
   ]).finally(() => {
     if (timer !== null) clearTimeout(timer)
@@ -363,12 +376,84 @@ function markSubFetchedToday() {
   } catch {}
 }
 
-export async function refreshSubData(force = false): Promise<SubPair> {
-  const slots = configuredSubSlots()
-  if (!slots.length) return { primary: null, secondary: null }
-  // 自动刷新每日仅一次：零点后首次渲染拉取，当天其余渲染直接读缓存（机场限频保护）
-  if (!force && subFetchedToday()) return getSubData()
-  const list = await Promise.all(slots.map((s) => refreshSlotWithBudget(s, SUB_TOTAL_BUDGET_MS)))
-  if (!force) markSubFetchedToday()
+
+export const ZONT_PANEL = 'https://myvps.bid'
+export const ZONT_ID = 'a8696900-8689-4cda-b667-e31814336332'
+export function resetDays(node:any, now=Date.now()): number {
+  const day = Number(node.traffic_reset_day)
+  if (!Number.isInteger(day)||day<1||day>31) return 0
+  const zone=String(node.traffic_reset_timezone||'')
+  const m=/^(\d\d?):(\d\d)(?::(\d\d))?$/.exec(node.traffic_reset_time||'00:00:00')
+  if(!m||+m[1]>23||+m[2]>59||+(m[3]||0)>59) return 0
+  const offset=(t:number)=>{
+    if(['Asia/Shanghai','Asia/Hong_Kong','Asia/Taipei','Asia/Singapore'].includes(zone)) return 28800000
+    if(['UTC','Etc/UTC','GMT'].includes(zone)) return 0
+    const dt=new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
+    const p:any={};for(const v of dt.formatToParts(new Date(t)))p[v.type]=+v.value
+    return Date.UTC(p.year,p.month-1,p.day,p.hour%24,p.minute)-Math.floor(t/60000)*60000
+  }
+  try {
+    const local=new Date(now+offset(now)), y=local.getUTCFullYear()
+    for(let i=0;i<2;i++){
+      const mo=local.getUTCMonth()+i
+      const d=Math.min(day,new Date(Date.UTC(y,mo+1,0)).getUTCDate())
+      const wall=Date.UTC(y,mo,d,+m[1],+m[2],+(m[3]||0))
+      const reset=wall-offset(wall-offset(wall))
+      if(reset>now)return Math.ceil((reset-now)/86400000)
+    }
+  }catch{}
+  return 0
+}
+
+export function vpsUsage(s:SubSettings,nodes:any[],samples:any[],now=Date.now()):SubCardData {
+  const id=s.uuid.trim().toLowerCase()
+  const node=nodes.find(n=>n.uuid?.toLowerCase()===id)
+  if(!node) throw Error('找不到公开节点')
+  const record=samples.filter(r=>r.uuid?.toLowerCase()===id&&Number.isFinite(Date.parse(r.updated_at)))
+    .sort((a,b)=>Date.parse(b.updated_at)-Date.parse(a.updated_at))[0]
+  const ts=Date.parse(record?.updated_at)
+  if(!record || ts>now+120000) throw Error('缺少采样')
+  const total=Number(node.effective_traffic_limit??node.traffic_limit)
+  const mode=String(node.effective_traffic_type||node.traffic_limit_type||'')
+  const up=record.network?.totalUp,down=record.network?.totalDown
+  if(!(total>0&&Number.isFinite(total))||![up,down].every(x=>Number.isFinite(x)&&x>=0))throw Error('限额或用量缺失')
+  const used=mode==='sum'?up+down:mode==='up'?up:mode==='down'?down:mode==='max'?Math.max(up,down):NaN
+  if(!Number.isFinite(used))throw Error('未知计费方式')
+  const days=resetDays(node,now),remain=Math.max(0,total-used)
+  return {...DEFAULT_SUB,vps:true,ok:true,name:s.vpsName.trim()||node.name||'VPS',usedBytes:used,totalBytes:total,remainBytes:remain,
+    pct:Math.min(100,100*used/total),daysToReset:days,dailyBytes:days?remain/days:0,resetDay:Number(node.traffic_reset_day)||0,
+    updatedAt:new Date(ts).toISOString(),stale:now-ts>600000}
+}
+async function loadVps(s:SubSettings){
+  const base=s.panel.trim().replace(/\/+$/,'');const id=s.uuid.trim().toLowerCase()
+  if(!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[a-z0-9_.-]+)*$/i.test(base)||!/^\w[\w-]{1,79}$/.test(id))throw Error('检查 HTTPS 面板和 UUID')
+  const read=async(path:string)=>{
+    const r=await fetchWithTimeout(base+path,{headers:{Accept:'application/json'}},4800)
+    if(!r?.ok)throw Error('面板访问失败')
+    const d=(await r.json())?.data
+    if(!Array.isArray(d))throw Error('接口不兼容')
+    return d
+  }
+  const [nodes,samples]=await Promise.all([read('/api/nodes'),read('/api/recent/'+id)])
+  return vpsUsage(s,nodes,samples)
+}
+
+export function needsTraffic(){
+  return configuredSubSlots().some(slot=>{
+    const d=getSubSlotData(slot)
+    return getSubSettings(slot).vps ? !d.ok||!!d.stale||Date.now()-Date.parse(d.updatedAt)>5*60000 : !subFetchedToday()
+  })
+}
+export async function refreshSubData(force=false,onlyVps=false):Promise<SubPair>{
+  const today=subFetchedToday()
+  let airport=false
+  const list=await Promise.all(configuredSubSlots().map(slot=>{
+    if(!getSubSettings(slot).vps){
+      if(onlyVps||(!force&&today))return getSubSlotData(slot)
+      airport=true
+    }
+    return refreshSlotWithBudget(slot,5600)
+  }))
+  if(airport)markSubFetchedToday()
   return toPair(list)
 }

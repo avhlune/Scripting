@@ -1,9 +1,17 @@
 // ============================================================
 // IP 检测卡片：数据与配置层（对齐 NetworkInfo.sgmodule）
-//   - 配置只存本机 Keychain（ipapi.is Key + IP 打码开关）
 //   - 缓存双通道写入（Storage + App Group 文件），防止沙盒丢数据
 //   - 全并行探测 + 硬超时，确保小组件不超时
 // ============================================================
+import { Device } from 'scripting'
+export function networkInfo(ip:string){
+  const proto=/^::ffff:/i.test(ip)?'IPv4':ip.includes(':')?'IPv6':/^\d+(?:\.\d+){3}$/.test(ip)?'IPv4':''
+  try {
+    const active=Object.entries(Device.networkInterfaces()||{}).filter(([_,list])=>Array.isArray(list)&&list.some((a:any)=>a.address&&!a.isInternal&&!/^(?:fe[89ab]|169\.254\.|0\.|127\.|::1$|::$)/i.test(a.address))).map(([name])=>name)
+    const wifi=active.includes('en0'),cell=active.some(n=>n.startsWith('pdp_ip'))
+    return [wifi&&cell?'Wi-Fi / 蜂窝':wifi?'Wi-Fi':cell?'蜂窝':'',proto].filter(Boolean).join(' · ')
+  }catch{return proto}
+}
 import { DEFAULT_IP_DATA, IpCardData } from "./types"
 import {
   fetchIpApi,
@@ -11,8 +19,6 @@ import {
   fetchSpeedtestIp,
   fetchIppure,
   fetchAsHolder,
-  fetchIpapiIs,
-  resolveIpapiSummary,
   detectVpnState,
   shortCountry,
   shortCity,
@@ -21,27 +27,21 @@ import {
 } from "./ipinfo"
 import { measureDelay, hasProxyConfigured, queryProxyMeta, ProxyMeta } from "./proxy"
 
-export const IP_CACHE_KEY = "ipw_ip_cache_v1"
-export const IPAPI_KEY_KEY = "ipw_ipapi_key"
+export const IP_CACHE_KEY = "ipw_ip_clean_v1"
 export const IP_MARK_KEY = "ipw_ip_mark"
 // 沿用旧键名，老用户的「隐藏省市」设置继续生效（语义改为隐藏入口省市）
 export const IP_HIDE_PLACE_KEY = "ipw_ip_hide_direct_place"
 
-const IP_CACHE_FILE = FileManager.appGroupDocumentsDirectory + "/ipw_ip_cache.json"
+const IP_CACHE_FILE = FileManager.appGroupDocumentsDirectory + "/ipw_ip_clean.json"
 
 export interface IpSettings {
-  ipapiKey: string
   markIP: boolean
   hideEntrancePlace?: boolean
 }
 
 export function getIpSettings(): IpSettings {
-  let ipapiKey = ""
   let markRaw = ""
   let hidePlaceRaw = ""
-  try {
-    if (Keychain.contains(IPAPI_KEY_KEY)) ipapiKey = (Keychain.get(IPAPI_KEY_KEY) || "").trim()
-  } catch {}
   try {
     markRaw =
       Storage.get<string>(IP_MARK_KEY, { shared: true }) ||
@@ -55,21 +55,12 @@ export function getIpSettings(): IpSettings {
       ""
   } catch {}
   return {
-    ipapiKey,
     markIP: markRaw === "1" || markRaw === "true",
     hideEntrancePlace: hidePlaceRaw === "1" || hidePlaceRaw === "true",
   }
 }
 
 export function saveIpSettings(s: IpSettings) {
-  const key = (s.ipapiKey || "").trim()
-  try {
-    if (key) {
-      Keychain.set(IPAPI_KEY_KEY, key, { accessibility: "first_unlock_this_device" })
-    } else {
-      Keychain.remove(IPAPI_KEY_KEY)
-    }
-  } catch {}
   const markVal = s.markIP ? "1" : "0"
   const hidePlaceVal = s.hideEntrancePlace ? "1" : "0"
   try {
@@ -80,26 +71,6 @@ export function saveIpSettings(s: IpSettings) {
   } catch {}
 }
 
-export function clearIpapiKey() {
-  try {
-    Keychain.remove(IPAPI_KEY_KEY)
-  } catch {}
-}
-
-export function hasIpapiConfigured(): boolean {
-  return !!getIpSettings().ipapiKey
-}
-
-/** 设置页诊断：测试 ipapi.is Key 是否有效 */
-export async function probeIpapiKey(apiKey: string): Promise<string> {
-  const key = (apiKey || "").trim()
-  if (!key) return "未填写 Key，将仅使用 IPPure（出口不同时不补查）"
-  const res = await fetchIpapiIs("1.1.1.1", key, true)
-  if (!res) return "请求失败，请检查网络"
-  if (res.error) return `校验失败：${res.error}`
-  const sum = resolveIpapiSummary(res)
-  return `✓ Key 有效（测试 1.1.1.1 → ${sum.label} · ${sum.lineType}）`
-}
 
 export function getIpData(): IpCardData {
   let best: IpCardData | null = null
@@ -255,14 +226,13 @@ async function resolveEntrance(
 /** 刷新 IP 检测数据：全并行探测 + 13s 总预算，确保小组件不超时 */
 export async function refreshIpData(): Promise<IpCardData> {
   const prev = getIpData()
-  const settings = getIpSettings()
   // 整体刷新预算：各阶段超时按剩余预算收缩，总耗时控制在约 13.5s 内（小组件 30s 时限）
   const startedAt = Date.now()
   const budget = (ms: number) =>
     Math.max(400, Math.min(ms, 13000 - (Date.now() - startedAt)))
 
   try {
-    // 阶段 1：真实落地(ip-api) + 纯净度(IPPure) + 国内直连(myip4) 三路并行
+    // 阶段 1：真实落地(ip-api) + 属性(IPPure) + 国内直连(myip4) 三路并行
     // 直连探测仅用于后台分流/直连判定（detectVpnState），不再在卡片上展示
     const [landing, ippure, direct] = await Promise.all([
       fetchIpApi("", 3800),
@@ -275,7 +245,7 @@ export async function refreshIpData(): Promise<IpCardData> {
 
     if (!hasLanding && !hasIppure) {
       if (prev.ok) {
-        return { ...prev, note: "刷新失败", updatedAt: prev.updatedAt }
+        const cached = { ...prev, note: "刷新失败" }; saveIpData(cached); return cached
       }
       const fail: IpCardData = {
         ...DEFAULT_IP_DATA,
@@ -290,9 +260,6 @@ export async function refreshIpData(): Promise<IpCardData> {
     const landingIp = hasLanding ? landing!.ip : ippure.ip
     const sameIP = hasLanding && hasIppure && landing!.ip === ippure.ip
 
-    // 阶段 2：按需并行（代理软件节点名 → 入口归属、ipapi.is 互补、RIPEstat ASN 持有者）
-    // 入口归属挂在 proxyMeta 之后与 ipapi.is / ASN 查询并行；30 分钟缓存命中时零网络
-    const needIpapi = hasLanding && !sameIP && !!settings.ipapiKey
     const needHolder =
       (sameIP || !hasLanding) &&
       hasIppure &&
@@ -302,11 +269,10 @@ export async function refreshIpData(): Promise<IpCardData> {
     const proxyPromise: Promise<ProxyMeta | null> = hasProxyConfigured()
       ? queryProxyMeta(hasLanding ? "ip-api.com" : "my.ippure.com", startedAt).catch(() => null)
       : Promise.resolve(null)
-    const [proxyMeta, delayMs, entrance, ipapiRes, asHolder] = await Promise.all([
+    const [proxyMeta, delayMs, entrance, asHolder] = await Promise.all([
       proxyPromise,
       proxyPromise.then(m => measureDelay(m, 6500 - (Date.now() - startedAt))),
       proxyPromise.then((m) => resolveEntrance(m, prev, budget).catch(() => EMPTY_ENTRANCE)),
-      needIpapi ? fetchIpapiIs(landingIp, settings.ipapiKey).catch(() => null) : Promise.resolve(null),
       needHolder ? fetchAsHolder(ippure.asnNum).catch(() => "") : Promise.resolve(""),
     ])
 
@@ -319,67 +285,31 @@ export async function refreshIpData(): Promise<IpCardData> {
       ? shortCity(landing!.city, country, landing!.regionName, countryCode)
       : shortCity(ippure.city, country, "", countryCode)
 
-    const hasValidIpapi = Boolean(ipapiRes && !ipapiRes.error)
     const pureOrg = asHolder || ippure.org
     const isp =
       (sameIP && pureOrg ? shortIsp(pureOrg) : "") ||
       (hasLanding ? shortIsp(landing!.isp, landing!.org) : shortIsp(pureOrg)) ||
-      (hasValidIpapi ? shortIsp(ipapiRes!.org) : "") ||
       "--"
     const asn =
       (sameIP && ippure.asn) ||
-      (hasLanding ? landing!.asn : ippure.asn) ||
-      (hasValidIpapi ? ipapiRes!.asn : "")
-
-    // 组装纯净度字段（完全对标 NetworkInfo.js 的 4 种分支）
-    let puritySource: IpCardData["puritySource"] = "fallback"
-    let purityLabel = "未评分"
-    let purityLevel: IpCardData["purityLevel"] = "muted"
+      (hasLanding ? landing!.asn : ippure.asn) || ""
     let lineType = "常规"
     let originTag = "--"
-    let riskValue = -1
     let ippureMismatchIp = ""
     let note = ""
 
     if (sameIP || (!hasLanding && hasIppure)) {
-      puritySource = "ippure"
-      if (ippure.score !== null) {
-        riskValue = Math.round(ippure.score)
-        purityLabel = `${riskValue}% ${ippure.bandName}`
-        purityLevel = ippure.bandLevel
-      } else {
-        purityLabel = ippure.isV6 ? "IPv6" : "暂无评分"
-        purityLevel = "muted"
-      }
       lineType = ippure.residential === null ? "未知" : ippure.residential ? "家宽" : "机房"
       originTag = ippure.broadcast === null ? "--" : ippure.broadcast ? "广播" : "原生"
-    } else if (hasValidIpapi) {
-      puritySource = "ipapi"
-      const sum = resolveIpapiSummary(ipapiRes!, countryCode)
-      purityLabel = sum.label
-      purityLevel = sum.level
-      lineType = sum.lineType
-      originTag = sum.originTag
-      note = sum.note
     } else if (hasIppure) {
-      // 出口不同且未配 Key（或 Key 报错）
-      puritySource = "mismatch"
       ippureMismatchIp = ippure.ip
-      purityLabel = "出口不同"
-      purityLevel = "warn"
       lineType = landing?.hosting ? "机房" : landing?.mobile ? "移动" : "常规"
       originTag = landing?.proxy ? "代理" : "出口分流"
-      note = ipapiRes?.error ? `ipapi.is ${ipapiRes.error}` : "IPPure 出口不同"
     } else {
-      // IPPure 失败且无可用 ipapi.is
-      puritySource = "fallback"
-      purityLabel = "未评分"
-      purityLevel = "muted"
       lineType = landing?.hosting ? "机房" : landing?.mobile ? "移动" : "常规"
       originTag = landing?.proxy ? "代理" : "--"
       const errs = [
         ippure.error ? `IPPure ${ippure.error}` : "",
-        ipapiRes?.error ? `ipapi.is ${ipapiRes.error}` : "",
       ].filter(Boolean)
       note = errs.join(" / ")
     }
@@ -389,6 +319,8 @@ export async function refreshIpData(): Promise<IpCardData> {
 
     const data: IpCardData = {
       ok: true,
+      networkLabel:networkInfo(landingIp),
+      change: !prev.ok?'':prev.countryCode&&countryCode&&prev.countryCode!==countryCode?`地区 ${prev.countryCode} → ${countryCode}`:prev.ip.toLowerCase()!==landingIp.toLowerCase()?'出口 IP 已变化':'',
       ip: landingIp || "--",
       country,
       city,
@@ -400,14 +332,10 @@ export async function refreshIpData(): Promise<IpCardData> {
       policyName: proxyMeta?.policyName || "",
       vpnStatus,
       vpnOn,
-      puritySource,
-      purityLabel,
-      purityLevel,
       lineType,
       originTag,
       isNative: lineType,
       isHomeBroadband: originTag,
-      riskValue,
       directIp,
       ...entrance,
       ippureMismatchIp,
@@ -419,7 +347,7 @@ export async function refreshIpData(): Promise<IpCardData> {
     return data
   } catch (e) {
     console.log("IP 检测刷新失败:", e)
-    return prev
+    return {...prev,note:"刷新失败"}
   }
 }
 

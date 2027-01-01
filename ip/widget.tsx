@@ -1,7 +1,7 @@
 import { Widget } from "scripting"
 import { IpCard } from "./cards"
 import { getIpData, refreshIpData } from "./ipcard"
-import { getSubData, refreshSubData, hasSubConfigured, subFetchedToday } from "./sub"
+import { getSubData, refreshSubData, hasSubConfigured, needsTraffic } from "./sub"
 import { SubCardData } from "./types"
 
 // 刷新节奏与超时保护
@@ -50,11 +50,10 @@ async function main() {
     const cachedIp = getIpData()
     const subOn = hasSubConfigured()
     const cachedSub = subOn ? getSubData() : null
-    const cachedList = cachedSub ? [cachedSub.primary, cachedSub.secondary].filter(Boolean) : []
 
-    const needIp = !(cachedIp.ok && isFresh(cachedIp.updatedAt))
-    // 订阅不跟刷新按钮走：只在「今天还没拉过」时随渲染自动拉一次（零点后首次渲染触发）
-    const needSub = wide && subOn && !subFetchedToday()
+
+    const needIp = !(cachedIp.ok && cachedIp.note!=="刷新失败" && isFresh(cachedIp.updatedAt))
+    const needSub = wide && subOn && needsTraffic()
 
     if (!needIp && !needSub) {
       Widget.present(
@@ -67,14 +66,14 @@ async function main() {
 
     const res = await withDeadline(
       Promise.all([
-        needIp ? refreshIpData().catch(() => null) : Promise.resolve(cachedIp),
+        needIp ? withDeadline(refreshIpData(),6200) : Promise.resolve(cachedIp),
         needSub ? refreshSubData().catch(() => null) : Promise.resolve(cachedSub),
       ]),
     )
-    const ip = res && res[0] && res[0].ok ? res[0] : cachedIp
+    const ip = res && res[0] && res[0].ok ? res[0] : needIp ? {...cachedIp,note:"刷新失败"} : cachedIp
     const fresh = res && res[1] ? res[1] : null
     const pick = (n: SubCardData | null | undefined, c: SubCardData | null | undefined) =>
-      n && n.ok ? n : c || null
+      n || (c && needSub && !fresh ? {...c,stale:true} : c||null)
     const sub = subOn ? pick(fresh?.primary, cachedSub?.primary) : null
     const sub2 = subOn ? pick(fresh?.secondary, cachedSub?.secondary) : null
     Widget.present(<IpCard data={ip} sub={sub} sub2={sub2} family={family} />, nextTimeline())

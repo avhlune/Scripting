@@ -2,6 +2,9 @@
 
 // 机场订阅卡片数据
 export interface SubCardData {
+  vps?: boolean
+  stale?: boolean
+  rev?: string
   ok: boolean
   name: string
   usedBytes: number
@@ -35,8 +38,6 @@ export const DEFAULT_SUB: SubCardData = {
   updatedAt: "",
 }
 
-export type PuritySource = "ippure" | "ipapi" | "mismatch" | "fallback" | ""
-export type PurityLevel = "safe" | "warn" | "orange" | "danger" | "muted"
 
 // IP 检测卡片数据（与 NetworkInfo.sgmodule 逻辑对齐）
 export interface LoonStatus {
@@ -48,6 +49,8 @@ export interface LoonStatus {
 }
 
 export interface IpCardData {
+  networkLabel?: string
+  change?: string
   delayMs?: number
   loon?: LoonStatus
   ok: boolean
@@ -60,16 +63,11 @@ export interface IpCardData {
   policyName: string
   vpnStatus: string
   vpnOn: boolean
-  // 纯净度统一字段
-  puritySource: PuritySource
-  purityLabel: string
-  purityLevel: PurityLevel
   lineType: string
   originTag: string
   // 兼容旧缓存字段
   isNative: string
   isHomeBroadband: string
-  riskValue: number
   // 国内直连 IP（仅后台用于分流/直连判定，不再在卡片上展示）
   directIp: string
   // 代理入口（中号卡片左栏展示）
@@ -96,14 +94,10 @@ export const DEFAULT_IP_DATA: IpCardData = {
   policyName: "",
   vpnStatus: "检测中",
   vpnOn: false,
-  puritySource: "",
-  purityLabel: "--",
-  purityLevel: "muted",
   lineType: "--",
   originTag: "--",
   isNative: "--",
   isHomeBroadband: "--",
-  riskValue: -1,
   directIp: "",
   entranceIp: "",
   entranceCountry: "",
