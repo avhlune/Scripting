@@ -147,65 +147,65 @@ function surgeConnectMs(r:any): number | undefined {
 
 type Counters = [number,number,number]
 type Usage = { nodeTotals?:Record<string,number>; day:number; at:number; start:number; rows:Record<string,Counters>; up:number; down:number }
-const USAGE_KEY=['ipw','surge','today','v1'].join('_')
-export const usageDay=(ms:number)=>Math.floor((ms+28800000)/86400000)
-function loadUsage():Usage|undefined {
-  try { return Storage.get<Usage>(USAGE_KEY,{shared:true}) || undefined } catch { return undefined }
-}
+const OFFICIAL_TODAY_KEY = 'ipw_surge_today_persistent_v1'
+export const usageDay = (ms: number) => Math.floor((ms + 28800000) / 86400000)
+type TodayRow = { name: string; up: number; down: number; bytes: number; requests: number }
+type TodaySummary = { day: number; at: number; up: number; down: number; rows: TodayRow[] }
 
-export function rollUsage(raw:any, now:number, old?:Usage):Usage {
-  const start=Number(raw?.startTime), day=usageDay(now)
-  if(!Number.isFinite(start)||start<=0||!raw?.connector||typeof raw.connector!=='object'||Array.isArray(raw.connector))throw Error('无统计数据')
-  if(old && old.at>=now)return old
-  const same=old?.day===day
-  const continuous=same && old?.start===start
-  const rows: Record<string,Counters> = continuous ? {...old!.rows} : {}
-  let up=same?old!.up:0,down=same?old!.down:0,nodeTotals:Record<string,number>=same?{...(old.nodeTotals||{})}:{}
-  const newSession=start*1000 >= (old?.at??now+1) && usageDay(start*1000)===day
-  for (const [name,v] of Object.entries(raw.connector) as [string,any][]) {
-    if(!name || isBuiltin(name) || /^(?:DIRECT|REJECT)(?:$|[- :])/i.test(name))continue
-    const current:Counters=[v?.out,v?.in,v?.testBytes??0]
-    if(!current.every(n=>Number.isSafeInteger(n)&&n>=0))continue
-    const key='node:'+name
-    const prev=rows[key]
-    rows[key]=current
-    if(!prev&&!continuous&&!newSession)continue
-    const tx=current[0]-(prev?.[0]??0),rx=current[1]-(prev?.[1]??0),tests=current[2]-(prev?.[2]??0)
-    // 单个计数回退时只重建该节点基线，保留其他节点和先前已记用量。
-    if(tx<0||rx<0||tests<0||tx+rx===0)continue
-    const net=Math.max(0,tx+rx-tests)
-    const addUp=Math.round(net*tx/(tx+rx))
-    up+=addUp; down+=net-addUp;nodeTotals[name]=(nodeTotals[name]||0)+net
+function loadOfficialToday(): TodaySummary | undefined {
+  try { return Storage.get<TodaySummary>(OFFICIAL_TODAY_KEY, { shared: true }) || undefined } catch { return undefined }
+}
+function nonProxyPolicy(name: string): boolean {
+  return isBuiltin(name) || /^(?:DIRECT|REJECT)(?:$|[- :])/i.test(name)
+}
+export async function readOfficialToday(): Promise<TodaySummary> {
+  const now = Date.now(), cached = loadOfficialToday()
+  if (cached && cached.day === usageDay(now) && now - Number(cached.at || 0) >= 0 && now - Number(cached.at || 0) < 60 * 1000) return cached
+  const s = getProxySettings()
+  if (s.client !== 'surge' || !s.secret.trim()) throw Error('Surge 未连接')
+  const base = normalizeEndpoint(s.endpoint, DEFAULT_ENDPOINT.surge)
+  const r = await getJsonPost(`${base}/v1/mcp`, { 'X-Key': s.secret.trim(), Accept: 'application/json' }, 2600, {
+    jsonrpc: '2.0', id: 1, method: 'tools/call',
+    params: { name: 'dump_runtime_data', arguments: { type: 'traffic-stat-records', argument: 'today' } },
+  })
+  const text = r?.result?.content?.[0]?.text
+  if (!text || r.result.isError) throw Error('持久统计不可用')
+  const body = JSON.parse(text)
+  const list = body?.result
+  if (!Array.isArray(list)) throw Error('统计格式异常')
+  const groups: Record<string, { up: number; down: number; requests: number }> = {}
+  for (const item of list) {
+    const p = String(item?.policy || 'DIRECT')
+    if (nonProxyPolicy(p)) continue
+    if (!groups[p]) groups[p] = { up: 0, down: 0, requests: 0 }
+    const up = Number(item?.up), down = Number(item?.down)
+    if (Number.isFinite(up) && up >= 0) groups[p].up += up
+    if (Number.isFinite(down) && down >= 0) groups[p].down += down
+    if (Number.isFinite(Number(item?.requestCount))) groups[p].requests += Number(item.requestCount)
   }
-  return {day,at:now,start,rows,up,down,nodeTotals}
+  const rows: TodayRow[] = Object.entries(groups).map(([name, v]) => ({
+    name, up: v.up, down: v.down, bytes: v.up + v.down, requests: v.requests,
+  })).sort((a, b) => b.bytes - a.bytes)
+  const summary: TodaySummary = {
+    day: usageDay(now), at: now,
+    up: rows.reduce((a, r) => a + r.up, 0), down: rows.reduce((a, r) => a + r.down, 0), rows,
+  }
+  Storage.set(OFFICIAL_TODAY_KEY, summary, { shared: true })
+  return summary
 }
 
-function unit(n:number){
-  const k=1024
-  if(n<k)return n+'B'
-  if(n<k**2)return Math.round(n/k)+'K'
-  if(n<k**3)return +(n/k**2).toFixed(n<10*k**2?1:0)+'M'
-  return +(n/k**3).toFixed(2)+'G'
+// 与 Surge 官方统计页一致使用十进制 KB/MB/GB，保留一位小数减少视觉差异。
+function unit(n: number): string {
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + 'G'
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M'
+  if (n >= 1e3) return Math.round(n / 1e3) + 'K'
+  return Math.round(n) + 'B'
 }
-export function proxyToday():string {
-  const s=getProxySettings()
-  if(s.client!=='surge')return ''
-  const u=loadUsage(), now=Date.now()
-  if(!u || u.day!==usageDay(now))return '今日代理 —'
-  return `今日代理 ↑${unit(u.up)} ↓${unit(u.down)}`
-}
-export async function sampleUsage():Promise<boolean>{
-  try {
-    const s=getProxySettings()
-    if(s.client!=='surge')return true
-    if(!s.secret.trim())return false
-    const base=normalizeEndpoint(s.endpoint,DEFAULT_ENDPOINT.surge)
-    const at=Date.now()
-    const raw=await getJson(`${base}/v1/traffic`,{'X-Key':s.secret.trim()},1400)
-    const next=rollUsage(raw,at,loadUsage())
-    Storage.set(USAGE_KEY,next,{shared:true})
-    return true
-  }catch{return false}
+export function proxyToday(): string {
+  if (getProxySettings().client !== 'surge') return ''
+  const u = loadOfficialToday()
+  if (!u || u.day !== usageDay(Date.now())) return '今日 —'
+  return `今日 ↑${unit(u.up)} ↓${unit(u.down)}`
 }
 
 export type PanelPage='traffic'|'route'|'speed'|'health'|'nodes'
@@ -254,7 +254,7 @@ export async function readPanel(page:PanelPage):Promise<SpeedInfo>{
  const s=getProxySettings();if(s.client!=='surge')return {title:s.client==='loon'?'Loon 基础模式':s.client==='clash'?'Stash 基础模式':'基础模式',alert:'',level:'none',peak:'',bars:[]}
  if(!s.secret.trim())return {title:'配置 Surge Key',alert:'',level:'none',peak:'',bars:[]}
  const base=normalizeEndpoint(s.endpoint,DEFAULT_ENDPOINT.surge),h={'X-Key':s.secret.trim()},p=getPanelSettings()
- if(page==='traffic')return {title:proxyToday(),alert:'',level:'none',peak:'',bars:[]}
+ if(page==='traffic'){await readOfficialToday();return {title:proxyToday(),alert:'',level:'none',peak:'',bars:[]}}
  if(page==='route'){
   const [a,b]=await Promise.all([mcpCall(s,'match_rule',{target:normHost(p.site1)}),mcpCall(s,'match_rule',{target:normHost(p.site2)})])
   const pa=shortPol(String(a?.policy||'未知')),pb=shortPol(String(b?.policy||'未知')),ea=p.expect1.trim(),eb=p.expect2.trim()
@@ -278,8 +278,8 @@ export async function readPanel(page:PanelPage):Promise<SpeedInfo>{
   const alert=out.mode!=='rule'?`Surge ${mode}模式`:ready<list.length?`资源未就绪 ${ready}/${list.length}`:''
   return {title:`资源 ${ready}/${list.length} · ${mode}`,alert,level:alert?(ready<list.length||out.mode!=='rule')?'warn':'none':'none',peak:'',bars:[]}
  }
- const u=loadUsage();const items=Object.entries(u?.nodeTotals||{}).filter(([,v]:any)=>v>0).sort((a:any,b:any)=>b[1]-a[1]).slice(0,2)
- return {title:items.length?items.map(([k,v]:any)=>`${shortPol(k)} ${Math.round(Number(v)/1048576)}M`).join(' · '):'节点统计中',alert:'',level:'none',peak:'',bars:[]}
+ const summary=await readOfficialToday(),items=summary.rows.slice(0,2)
+ return {title:items.length?items.map(r=>`${shortPol(r.name)} ${unit(r.bytes)}`).join(' · '):'今日代理暂无记录',alert:'',level:'none',peak:'',bars:[]}
 }
 function formatSpeed(n:number){return n<1024?n+'B/s':n<1048576?Math.round(n/1024)+'K/s':(n/1048576).toFixed(1)+'M/s'}
 

@@ -3,7 +3,7 @@
 //   - 缓存双通道写入（Storage + App Group 文件），防止沙盒丢数据
 //   - 全并行探测 + 硬超时，确保小组件不超时
 // ============================================================
-import { sampleUsage, usageDay, refreshPanelNow, getPanelState } from './proxy'
+import { refreshPanelNow, getPanelState } from './proxy'
 import { DEFAULT_IP_DATA, IpCardData } from "./types"
 import {
   fetchIpApi,
@@ -226,12 +226,12 @@ export async function refreshIpData(): Promise<IpCardData> {
   try {
     // 阶段 1：真实落地(ip-api) + 属性(IPPure) + 国内直连(myip4) 三路并行
     // 直连探测仅用于后台分流/直连判定（detectVpnState），不再在卡片上展示
-    const panelPromise=sampleUsage().then(() => refreshPanelNow()).catch(() => getPanelState())
+    const panelPromise=refreshPanelNow().catch(() => getPanelState())
     const [landing, ippure, direct, usageOK, panel] = await Promise.all([
       fetchIpApi("", 3800),
       fetchIppure(3800),
       fetchDirectInfo(prev.directIp).catch(() => null),
-      panelPromise.then(()=>true),
+      panelPromise.then(p=>!p?.stale),
       panelPromise,
     ])
 
