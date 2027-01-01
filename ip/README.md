@@ -1,4 +1,4 @@
-# IP 小组件
+# IP 流量助手
 
 查看代理节点、入口与延迟、真实落地地区，以及两行可自由组合的机场或 Lite-Plus 流量。不含风险评分，默认不预填任何个人面板或节点。
 
@@ -20,7 +20,7 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
 ## 添加到桌面
 
 1. 长按桌面空白处 → 左上角「+」→ 搜索 Scripting → 选小号或中号（推荐中号）。
-2. 长按小组件 → 编辑小组件 → Script 选 `IP`。参数不用填。
+2. 长按小组件 → 编辑小组件 → Script 选「IP 流量助手」（内部名称仍为 `IP`）。参数不用填。
 3. 右上角圆形按钮可手动刷新。
 
 ## 可选配置

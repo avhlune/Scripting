@@ -1,8 +1,8 @@
 # Scripting 小组件
 
-## IP
+## IP 流量助手
 
-代理节点与落地信息、两行机场或 Lite-Plus VPS 流量。Surge 支持右上角五项监控与异常提醒；Loon、Stash 支持基础卡片与流量。默认不含任何个人面板或节点配置。
+代理节点与落地信息、两行机场或 Lite-Plus VPS 流量。Surge 支持右上角五项监控与异常提醒；Loon、Stash 支持基础卡片与流量。内部名称保持 IP，兼容原有小组件与安装链接；默认不含任何个人面板或节点配置。
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
 
