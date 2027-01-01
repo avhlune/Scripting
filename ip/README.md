@@ -1,6 +1,6 @@
 # IP 小组件
 
-Scripting 桌面小组件：中号左栏代理入口（入口 IP、归属地、运营商），右栏落地 IP、中文归属地、运营商、家宽/机房与原生/广播，支持显示节点名，中号底栏可显示机场流量。
+查看代理节点、入口与延迟、真实落地地区，以及两行可自由组合的机场或 Lite-Plus 流量。不含风险评分，默认不预填任何个人面板或节点。
 
 ## 功能与客户端对照
 
@@ -16,7 +16,6 @@ Scripting 桌面小组件：中号左栏代理入口（入口 IP、归属地、�
 ## 安装
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
-
 
 ## 添加到桌面
 

@@ -2,7 +2,7 @@
 
 ## IP
 
-落地 IP、Surge 今日代理上下行、节点名与入口（Surge / Stash / Clash / Loon MCP，Loon 未映射入口时显示连接状态）、右上角可点击切换五种 Surge 监控与异常提醒、右上角可点击切换五种 Surge 监控与异常提醒、右上角可点击切换五种 Surge 监控与异常提醒、右上角可点击切换五种监控与异常提醒、右上角可点击切换五种监控与异常提醒、两行独立可选机场或 Lite-Plus VPS 流量。
+代理节点与落地信息、两行机场或 Lite-Plus VPS 流量。Surge 支持右上角五项监控与异常提醒；Loon、Stash 支持基础卡片与流量。默认不含任何个人面板或节点配置。
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting
 
