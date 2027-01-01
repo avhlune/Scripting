@@ -1,8 +1,7 @@
 import {upcoming,enabled,timing,type Entry} from './events'
 import {symbol} from './qweather'
-import {ReloadSky} from './app_intents'
 import { holidays } from './holidays'
-import { Widget, Button, VStack, HStack, Text, Image, Spacer, gradient } from 'scripting'
+import { Widget, ZStack, VStack, HStack, Text, Image, Spacer, gradient } from 'scripting'
 import { H, clock, agenda, cached, refresh, limit, lunar, headline } from './data'
 const names:Record<string,string>={clear:'晴朗',mostlyClear:'大部晴朗',partlyCloudy:'局部多云',mostlyCloudy:'大部多云',cloudy:'多云',rain:'雨',heavyRain:'大雨',sunShowers:'太阳雨',drizzle:'毛毛雨',freezingRain:'冻雨',freezingDrizzle:'冻毛毛雨',snow:'雪',heavySnow:'大雪',flurries:'零星小雪',blowingSnow:'风吹雪',blizzard:'暴风雪',sunFlurries:'太阳雪',sleet:'雨夹雪',wintryMix:'雨雪混合',hail:'冰雹',foggy:'雾',haze:'霾',smoky:'烟雾',breezy:'微风',windy:'大风',strongStorms:'强雷暴',thunderstorms:'雷暴',isolatedThunderstorms:'局部雷暴',scatteredThunderstorms:'零星雷暴',tropicalStorm:'热带风暴',hurricane:'飓风',blowingDust:'扬尘',hot:'炎热',frigid:'严寒'}
 const dim='rgba(255,255,255,0.78)'
@@ -23,14 +22,14 @@ function stripe(c:string,h=13){return <Image systemName="rectangle.fill" resizab
 function right(rows:Entry[],now:number){
  const colors=['#FFDA88','#FFB2A6','#A2E3FF']
  const items=holidays(now)
- return <VStack spacing={9} frame={{maxWidth:'infinity'}}>
+ return <VStack spacing={9} frame={{minWidth:0,maxWidth:'infinity'}}>
  {rows.map((e,i)=><HStack key={i} spacing={5} frame={{height:20}}>{stripe(colors[i])}<Text font={11.5} fontWeight="semibold" foregroundStyle="white" lineLimit={1} minScaleFactor={0.83} frame={{maxWidth:'infinity',alignment:'leading'}}>{e.title}</Text><Text font={10.5} foregroundStyle={colors[i] as any} lineLimit={1} frame={{width:61,alignment:'trailing'}} minScaleFactor={0.78}>{timing(e,now)}</Text></HStack>)}
  {[0,1,2].slice(rows.length).map(i=>{
  const offset=(i-rows.length)*2,c=colors[i]
- return <HStack key={'f'+i} spacing={9} frame={{height:20}}>
- {items.slice(offset,offset+2).map((e,j)=><HStack key={j} spacing={2} frame={{maxWidth:'infinity'}}>
- {stripe(c,10)}{label(e.name,10.5,'white','semibold')}<Spacer minLength={0}/>
- {label(e.days===0?'今天':e.days===1?'明天':e.days+'天',10.5,c,'semibold')}
+ return <HStack key={'f'+i} spacing={7} frame={{height:20}}>
+ {items.slice(offset,offset+2).map((e,j)=><HStack key={j} spacing={1.5} frame={{minWidth:0,maxWidth:'infinity'}}>
+ {stripe(c,10)}{label(e.name,10,'white','semibold')}<Spacer minLength={0}/>
+ {label(e.days===0?'今天':e.days===1?'明天':e.days+'天',10,c,'semibold')}
  </HStack>)}
  </HStack>})}
  </VStack>
@@ -38,16 +37,18 @@ function right(rows:Entry[],now:number){
 function middle(w:any,now:number,rows:Entry[],today:any,s:string,desc:string){
  const sun=(w.days||[]).flatMap((x:any)=>[{t:x.rise,name:'日出'},{t:x.set,name:'日落'}]).filter((x:any)=>x.t>now).sort((a:any,b:any)=>a.t-b.t)[0]
  const later=w.hours?.find((x:any)=>x.v&&x.v!=='–'&&x.t>=now+5*H&&x.t<now+6*H)
- return <HStack spacing={13}>
- <VStack alignment="leading" spacing={3} frame={{width:133,alignment:'leading'}}>
+ return <ZStack alignment="center" frame={{maxWidth:'infinity'}}>
+ <HStack spacing={18} frame={{maxWidth:'infinity'}}>
+ <VStack alignment="leading" spacing={3} frame={{minWidth:0,maxWidth:'infinity',alignment:'leading'}}>
  <HStack spacing={9}>{label(w.v,36,'white','light')}{icon(s,21)}{label(desc,12,'white','semibold')}</HStack>
  {label(`高 ${today?.hi||'–'}   低 ${today?.lo||'–'}   体感 ${w.feel}`,11)}
  {label(`${w.wind||'风速暂缺'}   ·   湿度 ${w.humidity||'–'}`,10.8,dim)}
  <HStack spacing={9}>{sun?label(sun.name+' '+clock(sun.t),10.5,'#FFDA88','semibold'):null}{later?label(String(new Date(later.t).getHours()).padStart(2,'0')+'时 '+later.v,10.5,'#A2E3FF','semibold'):label(w.source||'天气',10,dim)}</HStack>
  </VStack>
- <Image systemName="rectangle.fill" resizable frame={{width:0.7,height:78}} foregroundStyle="rgba(255,255,255,0.24)"/>
  {right(rows,now)}
  </HStack>
+ <Image systemName="rectangle.fill" resizable frame={{width:0.7,height:78}} foregroundStyle="rgba(255,255,255,0.24)"/>
+ </ZStack>
 }
 function metrics(w:any,now:number,wide:boolean){
  const msg=headline(w,now),wind=w.wind||'–',humidity=w.humidity||'–'
@@ -58,11 +59,10 @@ function metrics(w:any,now:number,wide:boolean){
 }
 function footer(w:any,now:number){
  const m=headline(w,now)
- return <HStack spacing={4}>
- <Image systemName={m.alert?'exclamationmark.triangle.fill':w.configured?'drop.fill':'cloud.fill'} font={10} foregroundStyle={m.alert?'#FFCE69':'#BEE5FF'}/>
- {label(m.text,11,m.alert?'#FFDA80':'white','semibold')}<Spacer minLength={1}/>
- {w.source==='Apple'&&w.configured?label('Apple',9,dim):null}
- <Button intent={ReloadSky()} buttonStyle="plain"><HStack spacing={4} frame={{height:18}}>{label(w.at?clock(w.at):'刷新',10,dim)}{icon('arrow.clockwise',11)}</HStack></Button>
+ return <HStack spacing={4} frame={{maxWidth:'infinity',height:19,alignment:'center'}}>
+ <Image systemName={m.alert?'exclamationmark.triangle.fill':w.configured?'drop.fill':'cloud.fill'} font={10} frame={{width:13}} foregroundStyle={m.alert?'#FFCE69':'#BEE5FF'}/>
+ {label(m.text,11.5,m.alert?'#FFDA80':'white','semibold')}
+ <Image systemName="drop.fill" font={10} frame={{width:13}} opacity={0}/>
  </HStack>
 }
 function card(w:any,events:boolean[],now:number,wide:boolean,rows:Entry[]){
