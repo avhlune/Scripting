@@ -25,7 +25,7 @@ import {
   getPanelSettings, savePanelSettings, PAGES, PanelPage,
 } from "./proxy"
 import {
-  getSubSettings, SubSettings, ZONT_PANEL, ZONT_ID,
+  getSubSettings, SubSettings,
   saveSubSettings,
   hasSubConfigured,
   hasDualSubConfigured,
@@ -44,7 +44,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.3.0-beta.11"
+const APP_VERSION = "1.3.0-beta.12"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const gAlert = (m: string) => Dialog.alert(m)
@@ -258,8 +258,8 @@ function SourceFields({row,s,set}:{row:number,s:SubSettings,set:(s:SubSettings)=
     {s.vps ? <VStack spacing={8} alignment="leading">
       <TextField title="名称" value={s.vpsName} prompt="自动读取" onChanged={v=>change({vpsName:v})} />
       <TextField title="面板" value={s.panel} prompt="https://…" onChanged={v=>change({panel:v})} />
-      <TextField title="节点 UUID" value={s.uuid} onChanged={v=>change({uuid:v,vpsName:s.vpsName==='ZONT'&&v!==ZONT_ID?'':s.vpsName})} />
-      <Button title="填入 ZONT" buttonStyle="bordered" action={()=>change({panel:ZONT_PANEL,uuid:ZONT_ID,vpsName:'ZONT'})} />
+      <TextField title="节点 UUID" value={s.uuid} onChanged={v=>change({uuid:v})} />
+      <Button title="清空 VPS 配置" buttonStyle="bordered" action={()=>change({panel:'',uuid:'',vpsName:'',vps:false})} />
     </VStack> : <VStack spacing={8} alignment="leading">
       <SecureField title="订阅 URL" value={s.url} prompt="留空隐藏" onChanged={v=>change({url:v})} />
       <TextField title="名称" value={s.name} prompt="自动读取" onChanged={v=>change({name:v})} />
@@ -353,7 +353,7 @@ function GuideView() {
         <Section header={<Text>哪些要配置</Text>}>
           <Q q="不配也能用" a="落地 IP、归属地、运营商都自动获取；左栏「代理入口」需对接代理软件后才能显示。" />
           <Q q="代理软件对接（可选）" a="用来显示节点名和代理入口（入口 IP、归属地、运营商）。支持 Surge、Stash / Clash(Mihomo)、Loon MCP（入口需手填映射）；Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
-          <Q q="流量来源" a="每行可选机场或 Lite-Plus。打开 VPS 开关可直接使用 ZONT。进度与百分比均指剩余量，G 按 GiB 换算。VPS 采用公开探针的数据，机场重置日按到期日推算。" />
+          <Q q="流量来源" a="每行可选机场或 Lite-Plus。开启 VPS 需自行填写面板地址和节点 UUID。进度与百分比均指剩余量，G 按 GiB 换算。VPS 采用公开探针的数据，机场重置日按到期日推算。" />
           <Q q="异常提醒" a="分流偏离预期、非规则模式、资源未就绪或出口 IP 变化时会覆盖右上角显示，恢复后回到原页面。" />
           <Q q="今日代理流量" a="Surge 汇总本机所有代理节点，↑ 上传、↓ 下载。北京时间每日首次采样起算，排除直连，扣除测速合计后按比例估算上下行。跨日及重启可能漏计。切换出口时优先提示变化。" />
         </Section>

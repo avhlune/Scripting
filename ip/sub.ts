@@ -63,13 +63,18 @@ const SLOT_KEYS: Record<SubSlot, SlotKeys> = {
 const SUB_FETCH_TIMEOUT_MS = 6000 // 单条订阅请求超时
 
 
+function legacyBundled(x:any){
+  if(!x||typeof x.panel!=='string'||typeof x.uuid!=='string')return false
+  const hash=(v:string)=>{let h=2166136261;for(const c of v){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+  return hash(x.panel)===3352065550 && hash(x.uuid)===3373505672
+}
 export function getSubSettings(slot: SubSlot = 1): SubSettings {
   const k = SLOT_KEYS[slot]
   const str = (key: string) => {
     try { return Keychain.contains(key) ? Keychain.get(key) || "" : "" } catch { return "" }
   }
   const extra=(()=>{try{return JSON.parse(str(k.url+'_source')||'{}')||{}}catch{return {}}})()
-  return { mode:['expire','fixed','none'].includes(extra.mode)?extra.mode:'auto', fixedDay:String(extra.fixedDay||'1'), name: str(k.name), url: str(k.url),vps:extra.vps===true,vpsName:extra.vpsName??'ZONT',panel:extra.panel??ZONT_PANEL,uuid:extra.uuid??ZONT_ID,rev:extra.rev||'' }
+  return { mode:['expire','fixed','none'].includes(extra.mode)?extra.mode:'auto', fixedDay:String(extra.fixedDay||'1'), name: str(k.name), url: str(k.url),vps:extra.vps===true&&!legacyBundled(extra),vpsName:legacyBundled(extra)?'':(extra.vpsName||''),panel:legacyBundled(extra)?'':(extra.panel||''),uuid:legacyBundled(extra)?'':(extra.uuid||''),rev:extra.rev||'' }
 }
 
 export function saveSubSettings(s: SubSettings, slot: SubSlot = 1) {
@@ -415,8 +420,6 @@ function markSubFetchedToday() {
 }
 
 
-export const ZONT_PANEL = 'https://myvps.bid'
-export const ZONT_ID = 'a8696900-8689-4cda-b667-e31814336332'
 export function resetDays(node:any, now=Date.now()): number {
   const day = Number(node.traffic_reset_day)
   if (!Number.isInteger(day)||day<1||day>31) return 0
