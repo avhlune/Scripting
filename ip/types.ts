@@ -13,6 +13,10 @@ export interface SubCardData {
   pct: number
   todayBytes: number
   dailyBytes: number
+  autoDay?: number
+  autoAt?: number
+  expireAt?: number
+  resetLabel?: string
   expireText: string
   nextResetText: string
   daysToReset: number

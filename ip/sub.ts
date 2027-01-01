@@ -1,6 +1,6 @@
 // ============================================================
 // 机场订阅卡片：数据层
-// 全部数据来自订阅响应头，不用手填：
+// 用量来自订阅响应头，重置规则可独立设置：
 //   subscription-userinfo: upload / download / total / expire
 //   content-disposition:   机场名字
 // ============================================================
@@ -18,6 +18,8 @@ export const SUB2_DATA_KEY = "ipw_sub2_data"
 export type SubSlot = 1 | 2
 
 export interface SubSettings {
+  mode: ResetMode
+  fixedDay: string
   vps: boolean
   vpsName: string
   panel: string
@@ -67,7 +69,7 @@ export function getSubSettings(slot: SubSlot = 1): SubSettings {
     try { return Keychain.contains(key) ? Keychain.get(key) || "" : "" } catch { return "" }
   }
   const extra=(()=>{try{return JSON.parse(str(k.url+'_source')||'{}')||{}}catch{return {}}})()
-  return { name: str(k.name), url: str(k.url),vps:extra.vps===true,vpsName:extra.vpsName??'ZONT',panel:extra.panel??ZONT_PANEL,uuid:extra.uuid??ZONT_ID,rev:extra.rev||'' }
+  return { mode:['expire','fixed','none'].includes(extra.mode)?extra.mode:'auto', fixedDay:String(extra.fixedDay||'1'), name: str(k.name), url: str(k.url),vps:extra.vps===true,vpsName:extra.vpsName??'ZONT',panel:extra.panel??ZONT_PANEL,uuid:extra.uuid??ZONT_ID,rev:extra.rev||'' }
 }
 
 export function saveSubSettings(s: SubSettings, slot: SubSlot = 1) {
@@ -76,11 +78,11 @@ export function saveSubSettings(s: SubSettings, slot: SubSlot = 1) {
     const old=getSubSettings(slot)
     const changed=old.vps!==s.vps||old.url!==s.url||old.panel!==s.panel||old.uuid!==s.uuid||old.name!==s.name||old.vpsName!==s.vpsName
     const rev=changed?String(Date.now())+'-'+Math.random():old.rev
-    Keychain.set(k.url+'_source',JSON.stringify({vps:s.vps,panel:s.panel,uuid:s.uuid,vpsName:s.vpsName,rev}),{ accessibility:'first_unlock_this_device' })
+    Keychain.set(k.url+'_source',JSON.stringify({mode:s.mode,fixedDay:s.fixedDay||'1',vps:s.vps,panel:s.panel,uuid:s.uuid,vpsName:s.vpsName,rev}),{ accessibility:'first_unlock_this_device' })
     Keychain.set(k.name, s.name || "", { accessibility: "first_unlock_this_device" })
     Keychain.set(k.url, s.url || "", { accessibility: "first_unlock_this_device" })
     const verified=getSubSettings(slot)
-    if(verified.vps!==s.vps||verified.url!==s.url||verified.uuid!==s.uuid||verified.panel!==s.panel||verified.name!==s.name||verified.vpsName!==s.vpsName)throw Error('配置保存失败')
+    if(verified.mode!==s.mode||verified.fixedDay!==(s.fixedDay||'1')||verified.vps!==s.vps||verified.url!==s.url||verified.uuid!==s.uuid||verified.panel!==s.panel||verified.name!==s.name||verified.vpsName!==s.vpsName)throw Error('配置保存失败')
   } catch {throw Error('钥匙串未保存')}
 }
 
@@ -150,7 +152,7 @@ export function getSubSlotData(slot: SubSlot = 1): SubCardData {
   } catch {}
   const s=getSubSettings(slot)
   if(!best || (best.rev||'')!==(s.rev||'') || !!best.vps!==s.vps)return {...DEFAULT_SUB,rev:s.rev,vps:s.vps,name:s.vps?s.vpsName||'VPS':s.name||'机场'}
-  return {...DEFAULT_SUB,...best,stale:best.stale||(s.vps&&Date.now()-Date.parse(best.updatedAt)>45*60000)}
+  return withReset({...DEFAULT_SUB,...best,stale:best.stale||(s.vps&&Date.now()-Date.parse(best.updatedAt)>45*60000)},s)
 }
 
 function toPair(list: SubCardData[]): SubPair {
@@ -160,6 +162,56 @@ function toPair(list: SubCardData[]): SubPair {
 /** 同步读取全部已配置订阅的缓存；只配一条时 secondary 为 null */
 export function getSubData(): SubPair {
   return toPair(configuredSubSlots().map((s) => getSubSlotData(s)))
+}
+
+export type ResetMode = 'auto' | 'expire' | 'fixed' | 'none'
+
+// 只使用明确的重置字段。不要把套餐到期时间当作自动检测结果。
+export function resetHeaders(res: any) {
+  const fields: Record<string,string> = {}
+  for (const part of headerValue(res,'subscription-userinfo').split(/[;,]/)) {
+    const m = part.trim().match(/^([\w-]+)\s*=\s*(.+)$/)
+    if (m) fields[m[1].toLowerCase().replace(/-/g,'_')] = m[2].trim()
+  }
+  const day = fields.reset_day || fields.traffic_reset_day || headerValue(res,'subscription-reset-day') || headerValue(res,'x-traffic-reset-day')
+  const stamp = fields.next_reset_at || fields.reset_at || fields.next_reset || fields.traffic_reset_at || fields.reset || headerValue(res,'subscription-reset-at') || headerValue(res,'x-traffic-reset-at')
+  let autoAt = 0
+  if (/^\d{10}$/.test(stamp)) autoAt = Number(stamp)*1000
+  else if (/^\d{13}$/.test(stamp)) autoAt = Number(stamp)
+  else if (/^\d{4}-\d\d-\d\d(?:T[\d:.]+(?:Z|[+-]\d\d:\d\d))?$/i.test(stamp)) {
+    const date = new Date(stamp.slice(0,10))
+    if (Number.isFinite(+date) && date.toISOString().slice(0,10)===stamp.slice(0,10)) {
+      autoAt = Date.parse(stamp.length===10 ? stamp+'T00:00:00+08:00' : stamp) || 0
+    }
+  }
+  return { autoAt, autoDay: /^\d{1,2}$/.test(day) && +day>=1 && +day<=31 ? +day : 0 }
+}
+
+const DAY_MS=86400000, CN_OFFSET=8*3600000
+function cnDate(t:number){return new Date(t+CN_OFFSET).toISOString().slice(0,10)}
+export function withReset(d:SubCardData,s:SubSettings,now=Date.now()):SubCardData {
+  if (s.vps || !d.ok) return d
+  const mode=s.mode || 'auto'
+  const limit = d.expireAt || 0
+  const expired = limit>0 && limit<=now
+  let day = mode==='fixed' ? Number(s.fixedDay) : mode==='expire' ? Number(d.expireText.slice(-2)) : mode==='auto' ? d.autoDay || 0 : 0
+  if (!Number.isInteger(day)||day<1||day>31) day=0
+  let next=mode==='auto' && (d.autoAt||0)>now ? d.autoAt! : 0
+  if (!next && day) {
+    const wall=new Date(now+CN_OFFSET), year=wall.getUTCFullYear(), month=wall.getUTCMonth()
+    for (const m of [month,month+1]) {
+      const last=new Date(Date.UTC(year,m+1,0)).getUTCDate()
+      const candidate=Date.UTC(year,m,Math.min(day,last))-CN_OFFSET
+      if(candidate>now){next=candidate;break}
+    }
+  }
+  const pastExpiry = !!limit && !!next && next>=limit
+  if (expired || pastExpiry) next=0
+  const days=next ? Math.ceil((next-now)/DAY_MS) : 0
+  const resetLabel = expired ? '已到期' : mode==='none' ? '不重置' : pastExpiry ? `到期 ${d.expireText.slice(5)}` : !days ? '重置未知' : mode==='expire' ? `约${days}天重置` : `${days}天重置`
+  const crossed=!!d.autoAt && d.autoAt<=now && Date.parse(d.updatedAt)<d.autoAt
+  return {...d, resetLabel, resetDay:day, nextResetText:next?cnDate(next):'', daysToReset:days,
+    dailyBytes:days?d.remainBytes/days:0,stale:!!d.stale||crossed||now-Date.parse(d.updatedAt)>DAY_MS}
 }
 
 function parseUserInfo(raw: string): { used: number; total: number; expire: number } | null {
@@ -199,6 +251,10 @@ function headerValue(res: any, name: string): string {
     const map = h.map || {}
     if (map[lname] != null) return String(map[lname])
     if (map[name] != null) return String(map[name])
+    for (const record of [h,map]) {
+      const key = Object.keys(record).find(k => k.toLowerCase()===lname)
+      if (key && typeof record[key]==='string') return record[key]
+    }
     if (typeof h.get === "function") return String(h.get(name) || "")
   } catch {}
   return ""
@@ -276,17 +332,9 @@ export async function refreshSubSlot(slot: SubSlot = 1): Promise<SubCardData> {
     const remainBytes = Math.max(0, totalBytes - usedBytes)
     const pct = totalBytes > 0 ? Math.min(100, Math.max(0, (usedBytes / totalBytes) * 100)) : 0
 
-    // 到期时间 / 重置日（取 expire 的「日」，机场一般按这个日子重置）
-    let expireText = ""
-    let resetDay = 0
-    if (info.expire > 0) {
-      const ed = new Date(info.expire * 1000)
-      const p2 = (n: number) => (n < 10 ? "0" + n : String(n))
-      expireText = `${ed.getFullYear()}-${p2(ed.getMonth() + 1)}-${p2(ed.getDate())}`
-      resetDay = ed.getDate()
-    }
-
-    // 今日用量：每天第一次拉取时记基线
+    const expireAt = info.expire > 0 && info.expire < 253402300800 ? info.expire*1000 : 0
+    const expireText = expireAt ? cnDate(expireAt) : ''
+    // 每日用量
     const tk = todayKey()
     let daily = readDaily(k.daily)
     if (!daily || daily.date !== tk) {
@@ -295,38 +343,18 @@ export async function refreshSubSlot(slot: SubSlot = 1): Promise<SubCardData> {
     }
     const todayBytes = Math.max(0, usedBytes - daily.used)
 
-    // 日均可用 = 剩余流量 / 距离下次重置的天数
-    let dailyBytes = 0
-    let nextResetText = ""
-    let daysToReset = 0
-    if (resetDay > 0) {
-      const now = new Date()
-      let next = new Date(now.getFullYear(), now.getMonth(), resetDay)
-      if (next.getTime() <= now.getTime()) next = new Date(now.getFullYear(), now.getMonth() + 1, resetDay)
-      const days = Math.max(1, Math.ceil((next.getTime() - now.getTime()) / 86400000))
-      daysToReset = days
-      if (remainBytes > 0) dailyBytes = remainBytes / days
-      const p3 = (n: number) => (n < 10 ? "0" + n : String(n))
-      nextResetText = `${p3(next.getMonth() + 1)}-${p3(next.getDate())}`
-    }
-
-    const d: SubCardData = {
-      ...DEFAULT_SUB,
+    const d = withReset({
+      ...DEFAULT_SUB, ...resetHeaders(res), expireAt,
       ok: true, rev:s.rev,
       name,
       usedBytes,
       totalBytes,
       remainBytes,
       pct: Math.round(pct * 10) / 10,
-      todayBytes,
-      dailyBytes,
-      expireText,
-      nextResetText,
-      daysToReset,
-      resetDay,
+      todayBytes, expireText,
       iconPath: "",
       updatedAt: new Date().toISOString(),
-    }
+    },s)
     saveSubSlotData(slot, d)
     return d
   } catch (e) {

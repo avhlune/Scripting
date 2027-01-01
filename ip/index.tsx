@@ -41,7 +41,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.3.0-beta.7"
+const APP_VERSION = "1.3.0-beta.8"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const gAlert = (m: string) => Dialog.alert(m)
@@ -242,12 +242,15 @@ function IpConfigView() {
 function subSummary(d: SubCardData | null) {
   if (!d?.ok) return d?.vps ? 'VPS 未读到限额或用量，请检查公开面板和节点 UUID。' : '未读到订阅流量，请检查链接与订阅响应头。'
   const gib=(n:number)=>(n/1024**3).toFixed(2)
-  return `${d.name}${d.stale?' · 缓存或旧采样':''}\n剩余 ${gib(d.remainBytes)} / ${gib(d.totalBytes)} GiB\n已用 ${gib(d.usedBytes)} GiB · ${d.pct.toFixed(1)}%\n${new Date(d.updatedAt).toLocaleString()}`
+  return `${d.name}${d.stale?' · 缓存或旧采样':''}\n剩余 ${gib(d.remainBytes)} / ${gib(d.totalBytes)} GiB\n已用 ${gib(d.usedBytes)} GiB · ${d.pct.toFixed(1)}%\n${d.vps?'':(d.nextResetText?`下次重置 ${d.nextResetText} · `:'')+(d.resetLabel||'重置未知')+(d.expireText?`\n套餐到期 ${d.expireText}`:'')+'\n'}${new Date(d.updatedAt).toLocaleString()}`
 }
 function SourceFields({row,s,set}:{row:number,s:SubSettings,set:(s:SubSettings)=>void}){
   const change=(p:Partial<SubSettings>)=>set({...s,...p})
+  const option=(mode:SubSettings['mode'],title:string)=>(
+    <Button title={title} controlSize="small" buttonStyle={s.mode===mode?'borderedProminent':'bordered'} action={()=>change({mode})}/>
+  )
   return <Section header={<Text>{`第 ${row} 行 · ${s.vps?'VPS':'机场'}`}</Text>}
-    footer={<Text>{s.vps?'读取 Lite-Plus 公开节点和最新网络采样。切换到机场仍保留 VPS 设置。':'订阅链接留空可隐藏本行。机场每日自动刷新一次，切换类型保留原链接。'}</Text>}>
+    footer={<Text>{s.vps?'读取 Lite-Plus 公开节点和最新网络采样。切换到机场仍保留 VPS 设置。':'留空隐藏。自动识别只读取明确的重置字段。跟随到期日为推算。每月按北京时间零点计算，短月取月末。'}</Text>}>
     <Toggle title="使用 VPS 流量" value={s.vps} onChanged={v=>change({vps:v})} />
     {s.vps ? <VStack spacing={8} alignment="leading">
       <TextField title="名称" value={s.vpsName} prompt="自动读取" onChanged={v=>change({vpsName:v})} />
@@ -257,6 +260,10 @@ function SourceFields({row,s,set}:{row:number,s:SubSettings,set:(s:SubSettings)=
     </VStack> : <VStack spacing={8} alignment="leading">
       <SecureField title="订阅 URL" value={s.url} prompt="留空隐藏" onChanged={v=>change({url:v})} />
       <TextField title="名称" value={s.name} prompt="自动读取" onChanged={v=>change({name:v})} />
+      <Text font="caption">流量重置方式</Text>
+      <HStack spacing={6}>{option('auto','自动识别')}{option('expire','跟随到期日')}</HStack>
+      <HStack spacing={6}>{option('fixed','每月固定日期')}{option('none','不重置')}</HStack>
+      {s.mode==='fixed'? <TextField title="每月几号" value={s.fixedDay} prompt="1 至 31" onChanged={v=>change({fixedDay:v.trim()})}/> : null}
     </VStack>}
   </Section>
 }
@@ -267,6 +274,11 @@ function SubConfigView(){
   const [saving,busy]=useState(false)
   const save=async()=>{
     if(saving)return
+    for(const [i,s] of [a,b].entries()) {
+      if(!s.vps && s.url.trim() && s.mode==='fixed' && !/^(0?[1-9]|[12][0-9]|3[01])$/.test(s.fixedDay)) {
+        await gAlert(`第 ${i+1} 行的重置日请填写 1 至 31 的整数`);return
+      }
+    }
     for(const s of [a,b])if(s.vps&&(!/^https:\/\/[^\s?#@]+$/i.test(s.panel.trim())||!s.uuid.trim())){await gAlert('请填写 HTTPS 面板根地址和节点 UUID');return}
     busy(true)
     try{

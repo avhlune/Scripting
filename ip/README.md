@@ -6,6 +6,14 @@ Scripting 桌面小组件：中号左栏代理入口（入口 IP、归属地、�
 
 流量条统一为绿色，旧数据保留「缓存」提示。网络优先读取 Surge 当前连接；不可用时按接口地址推断，Wi-Fi 优先。右上显示本机网络和本次出口协议，IP 或国家变化时提示一次。两行分别选择机场或公开 Lite-Plus，配置保存在 Keychain。开启 VPS 默认使用 ZONT，使用探针统计、非商家账单。机场按天自动更新，VPS 跟随组件或按钮。
 
+### 机场重置方式
+
+每行单独设置，保存后刷新。默认自动识别，旧版按套餐到期日推测的结果不再自动使用。
+
+- 自动识别读取 `subscription-userinfo` 的 `reset_day`、`traffic_reset_day`、`next_reset_at`、`reset_at`、`next_reset`、`traffic_reset_at`、`reset`，或 `subscription-reset-day`、`x-traffic-reset-day`、`subscription-reset-at`、`x-traffic-reset-at` 响应头。支持每月日号、明确的秒或毫秒时间戳及 ISO 日期。仅有 `expire` 时显示重置未知。
+- 跟随到期日按套餐到期日的日号推算，标注“约”。固定日期按每月 1 至 31 日设置。月度规则使用北京时间零点，短月取月末。套餐先到期时优先提示到期。
+- 不重置适用于不限时流量包。每次渲染重新计算倒计时，用量请求失败仍保留缓存提示。VPS 沿用探针规则。
+
 ## 安装
 
 https://raw.githubusercontent.com/avhlune/Scripting/main/dist/ip.scripting

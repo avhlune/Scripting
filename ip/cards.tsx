@@ -159,6 +159,9 @@ function subRemainText(sub: SubCardData): string {
 
 function subRightText(sub: SubCardData): string {
   if (!sub.ok) return "无数据"
+  if (!sub.vps && sub.resetLabel) {
+    return sub.stale ? `缓存·${sub.resetLabel}` : sub.resetLabel
+  }
   if (sub.stale) return "缓存"
   return sub.daysToReset > 0
     ? `${sub.daysToReset}天重置`
@@ -220,7 +223,7 @@ function SubCompactRow({ sub }: { sub: SubCardData }) {
           monospacedDigit
           lineLimit={1}
           minScaleFactor={0.7}
-          frame={{ width: 40, alignment: "trailing" }}
+          frame={{ width: sub.stale && !sub.vps ? 53 : 40, alignment: "trailing" }}
         >
           {right}
         </Text>
