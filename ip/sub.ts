@@ -18,6 +18,8 @@ export const SUB2_DATA_KEY = "ipw_sub2_data"
 export type SubSlot = 1 | 2
 
 export interface SubSettings {
+  airportDaily: boolean
+  vpsDaily: boolean
   mode: ResetMode
   fixedDay: string
   vps: boolean
@@ -79,22 +81,24 @@ export function getSubSettings(slot: SubSlot = 1): SubSettings {
     try { return Keychain.contains(key) ? Keychain.get(key) || "" : "" } catch { return "" }
   }
   const extra=(()=>{try{return JSON.parse(str(k.url+'_source')||'{}')||{}}catch{return {}}})()
-  return { mode:['expire','fixed','none'].includes(extra.mode)?extra.mode:'auto', fixedDay:String(extra.fixedDay||'1'), name: str(k.name), url: str(k.url),username:str(k.url+'_user'),password:str(k.url+'_pass'),vpsMode:['multiple','all'].includes(extra.vpsMode)?extra.vpsMode:'single',uuids:Array.isArray(extra.uuids)?extra.uuids.filter(x=>typeof x==='string'&&x.trim()):[],vps:extra.vps===true&&!legacyBundled(extra),vpsName:legacyBundled(extra)?'':(extra.vpsName||''),panel:legacyBundled(extra)?'':(extra.panel||''),uuid:legacyBundled(extra)?'':(extra.uuid||''),rev:extra.rev||'' }
+  return { airportDaily:extra.airportDaily!==false, vpsDaily:extra.vpsDaily===true, mode:['expire','fixed','none'].includes(extra.mode)?extra.mode:'auto', fixedDay:String(extra.fixedDay||'1'), name: str(k.name), url: str(k.url),username:str(k.url+'_user'),password:str(k.url+'_pass'),vpsMode:['multiple','all'].includes(extra.vpsMode)?extra.vpsMode:'single',uuids:Array.isArray(extra.uuids)?extra.uuids.filter(x=>typeof x==='string'&&x.trim()):[],vps:extra.vps===true&&!legacyBundled(extra),vpsName:legacyBundled(extra)?'':(extra.vpsName||''),panel:legacyBundled(extra)?'':(extra.panel||''),uuid:legacyBundled(extra)?'':(extra.uuid||''),rev:extra.rev||'' }
 }
 
 export function saveSubSettings(s: SubSettings, slot: SubSlot = 1) {
   const k = SLOT_KEYS[slot]
   try {
     const old=getSubSettings(slot)
-    const changed=old.vps!==s.vps||old.vpsMode!==s.vpsMode||old.uuids.join(',')!==s.uuids.join(',')||old.username!==s.username||old.password!==s.password||old.url!==s.url||old.panel!==s.panel||old.uuid!==s.uuid||old.name!==s.name||old.vpsName!==s.vpsName
+    const changed=old.vps!==s.vps || (s.vps
+      ? old.vpsMode!==s.vpsMode || old.uuids.join(',')!==s.uuids.join(',') || old.username!==s.username || old.password!==s.password || old.panel!==s.panel || old.uuid!==s.uuid
+      : old.url!==s.url)
     const rev=changed?String(Date.now())+'-'+Math.random():old.rev
-    Keychain.set(k.url+'_source',JSON.stringify({mode:s.mode,fixedDay:s.fixedDay||'1',vpsMode:s.vpsMode,uuids:s.uuids,vps:s.vps,panel:s.panel,uuid:s.uuid,vpsName:s.vpsName,rev}),{ accessibility:'first_unlock_this_device' })
+    Keychain.set(k.url+'_source',JSON.stringify({airportDaily:s.airportDaily!==false,vpsDaily:s.vpsDaily===true,mode:s.mode,fixedDay:s.fixedDay||'1',vpsMode:s.vpsMode,uuids:s.uuids,vps:s.vps,panel:s.panel,uuid:s.uuid,vpsName:s.vpsName,rev}),{ accessibility:'first_unlock_this_device' })
     Keychain.set(k.name, s.name || "", { accessibility: "first_unlock_this_device" })
     Keychain.set(k.url, s.url || "", { accessibility: "first_unlock_this_device" })
     Keychain.set(k.url+'_user',s.username||'',{accessibility:'first_unlock_this_device'})
     Keychain.set(k.url+'_pass',s.password||'',{accessibility:'first_unlock_this_device'})
     const verified=getSubSettings(slot)
-    if(verified.mode!==s.mode||verified.fixedDay!==(s.fixedDay||'1')||verified.vps!==s.vps||verified.url!==s.url||verified.uuid!==s.uuid||verified.username!==s.username||verified.password!==s.password||verified.panel!==s.panel||verified.name!==s.name||verified.vpsName!==s.vpsName)throw Error('配置保存失败')
+    if(verified.airportDaily!==(s.airportDaily!==false)||verified.vpsDaily!==(s.vpsDaily===true)||verified.mode!==s.mode||verified.fixedDay!==(s.fixedDay||'1')||verified.vps!==s.vps||verified.url!==s.url||verified.uuid!==s.uuid||verified.username!==s.username||verified.password!==s.password||verified.panel!==s.panel||verified.name!==s.name||verified.vpsName!==s.vpsName)throw Error('配置保存失败')
   } catch {throw Error('钥匙串未保存')}
 }
 
@@ -169,7 +173,11 @@ export function getSubSlotData(slot: SubSlot = 1): SubCardData {
   } catch {}
   const s=getSubSettings(slot)
   if(!best || (best.rev||'')!==(s.rev||'') || !!best.vps!==s.vps)return {...DEFAULT_SUB,rev:s.rev,vps:s.vps,name:s.vps?s.vpsName||'VPS':s.name||'机场'}
-  return withReset({...DEFAULT_SUB,...best,stale:best.stale||(s.vps&&Date.now()-Date.parse(best.updatedAt)>45*60000)},s)
+  const cached={...DEFAULT_SUB,...best}
+  const label=(s.vps?s.vpsName:s.name).trim()
+  if(label)cached.name=label
+  if(s.vps)return {...cached,stale:!!best.stale||Date.now()-Date.parse(best.updatedAt)>(s.vpsDaily?DAY_MS:45*60000)}
+  return withReset(cached,s)
 }
 
 function toPair(list: SubCardData[]): SubPair {
@@ -402,35 +410,18 @@ function refreshSlotWithBudget(slot: SubSlot, ms: number): Promise<SubCardData> 
   })
 }
 
-/** 并行刷新全部已配置订阅（各自缓存、各自 6 秒超时，整体不超过 8 秒） */
-const SUB_FETCH_DATE_KEY = "ipw_sub_fetch_date"
-const SUB_FETCH_DATE_FILE = FileManager.appGroupDocumentsDirectory + "/ipw_sub_fetch_date.txt"
-
-/** 今天是否已经自动拉取过机场订阅（每日一次刷新的兜底标记） */
-export function subFetchedToday(): boolean {
-  const tk = todayKey()
-  if (!tk) return false
+// Per-row request date. Never place the URL or credentials in the marker.
+function dailyOnly(s:SubSettings){return s.vps?s.vpsDaily:s.airportDaily}
+function stampKey(slot:SubSlot){return `ipw_row_fetch_v2_${slot}`}
+function stamp(s:SubSettings){return [todayKey(),s.vps?'v':'a',s.rev||''].join('|')}
+function fetchedToday(slot:SubSlot,s:SubSettings,d:SubCardData){
   try {
-    const s1 = Storage.get<string>(SUB_FETCH_DATE_KEY, { shared: true }) || Storage.get<string>(SUB_FETCH_DATE_KEY) || ""
-    if (s1 === tk) return true
-  } catch {}
-  try {
-    if (FileManager.existsSync(SUB_FETCH_DATE_FILE)) {
-      return (FileManager.readAsStringSync(SUB_FETCH_DATE_FILE) || "").trim() === tk
-    }
-  } catch {}
-  return false
+    const saved=Storage.get<string>(stampKey(slot),{shared:true})
+    if(saved)return saved===stamp(s)
+  }catch{}
+  // Upgrade from beta.18 using only this row's own valid cached sample.
+  return d.ok && new Date(d.updatedAt).toDateString()===new Date().toDateString()
 }
-
-function markSubFetchedToday() {
-  const tk = todayKey()
-  try { FileManager.writeAsStringSync(SUB_FETCH_DATE_FILE, tk) } catch {}
-  try {
-    Storage.set(SUB_FETCH_DATE_KEY, tk, { shared: true })
-    Storage.set(SUB_FETCH_DATE_KEY, tk)
-  } catch {}
-}
-
 
 export function resetDays(node:any, now=Date.now()): number {
   const day = Number(node.traffic_reset_day)
@@ -577,22 +568,26 @@ async function loadVps(s:SubSettings){
   return vpsMultiUsage(s,nodes,samplesById)
 }
 
-export function needsTraffic(){
-  return configuredSubSlots().some(slot=>{
-    const d=getSubSlotData(slot)
-    return getSubSettings(slot).vps ? !d.ok||!!d.stale||Date.now()-Date.parse(d.updatedAt)>5*60000 : !subFetchedToday()
-  })
+function due(slot:SubSlot,s:SubSettings,d:SubCardData,manual:boolean){
+  if(dailyOnly(s))return !fetchedToday(slot,s,d)
+  return manual || !d.ok || !!d.stale || !(Date.now()-Date.parse(d.updatedAt)<300000)
 }
-export async function refreshSubData(force=false,onlyVps=false):Promise<SubPair>{
-  const today=subFetchedToday()
-  let airport=false
-  const list=await Promise.all(configuredSubSlots().map(slot=>{
-    if(!getSubSettings(slot).vps){
-      if(onlyVps||(!force&&today))return getSubSlotData(slot)
-      airport=true
-    }
-    return refreshSlotWithBudget(slot,getSubSettings(slot).vps?6600:5600)
-  }))
-  if(airport)markSubFetchedToday()
-  return toPair(list)
+export function needsTraffic(){
+  return configuredSubSlots().some(slot=>due(slot,getSubSettings(slot),getSubSlotData(slot),false))
+}
+const pending=new Map<string,Promise<SubCardData>>()
+async function refreshRow(slot:SubSlot,manual:boolean){
+  const s=getSubSettings(slot), cached=getSubSlotData(slot)
+  const key=stampKey(slot), value=stamp(s), request=key+value
+  const running=pending.get(request)
+  if(running)return running
+  if(!due(slot,s,cached,manual))return cached
+  // Count attempts, including timeouts, before starting network I/O.
+  try{Storage.set(key,value,{shared:true})}catch{}
+  const task=refreshSlotWithBudget(slot,s.vps?6600:5600)
+  pending.set(request,task)
+  try{return await task}finally{pending.delete(request)}
+}
+export async function refreshSubData(manual=false):Promise<SubPair>{
+  return toPair(await Promise.all(configuredSubSlots().map(slot=>refreshRow(slot,manual))))
 }

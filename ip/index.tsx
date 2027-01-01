@@ -44,7 +44,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.3.0-beta.18"
+const APP_VERSION = "1.3.0-beta.19"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const gAlert = (m: string) => Dialog.alert(m)
@@ -266,6 +266,8 @@ function SourceFields({row,s,set}:{row:number,s:SubSettings,set:(s:SubSettings)=
   return <Section header={<Text>{`第 ${row} 行 · ${s.vps?'VPS':'机场'}`}</Text>}
     footer={<Text>{s.vps?'登录后从设备列表勾选。密码与登录 Cookie 分开存放于本机 Keychain，不写入源码。会话到期会自动续期或重登。':'留空隐藏。自动识别只读取明确的重置字段。'}</Text>}>
     <Toggle title="使用 VPS 流量" value={s.vps} onChanged={v=>change({vps:v})} />
+    <Toggle title="每天仅刷新一次" value={s.vps?s.vpsDaily:s.airportDaily} onChanged={v=>change(s.vps?{vpsDaily:v}:{airportDaily:v})}/>
+    <Text font="caption" foregroundStyle={C_SUB}>{(s.vps?s.vpsDaily:s.airportDaily)?'按手机日期，每天首次刷新时查询。失败也计一次，手动刷新遵守限制。':'随组件更新，点圆箭头可立即查询。'}</Text>
     {s.vps ? <VStack spacing={8} alignment="leading">
       <TextField title="显示名称" value={s.vpsName} prompt="自动读取或显示汇总" onChanged={v=>change({vpsName:v})} />
       <TextField title="面板地址" value={s.panel} prompt="https://你的 Lite-Plus 面板" onChanged={v=>change({panel:v})} />
@@ -311,7 +313,7 @@ function SubConfigView(){
       saveSubSettings({...a,url:a.url.trim(),name:a.name.trim()},1);saveSubSettings({...b,url:b.url.trim(),name:b.name.trim()},2)
       setTrafficBarEnabled(showBar)
       if(!showBar){dismiss();Widget.reloadAll();return}
-      const pair=await refreshSubData(true)
+      const pair=await refreshSubData()
       Widget.reloadAll()
       const rows=[pair.primary,pair.secondary].filter(Boolean)
       if(rows.length)await gAlert(rows.map(subSummary).join('\n\n'))

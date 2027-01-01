@@ -30,6 +30,7 @@ global.Keychain = { contains:k=>vault.has(k), get:k=>vault.get(k), set:(k,v)=>va
 global.FileManager = { appGroupDocumentsDirectory:'/test', existsSync:k=>files.has(k), readAsStringSync:k=>files.get(k), writeAsStringSync:(k,v)=>files.set(k,v) }
 let view, reloads=0, reads=0, downloads=1e6, ip='192.0.2.10', statsFail=false, ipFail=false
 const unknown = []
+let airports=0, vpsReads=0, offline=false
 const json = data => ({ ok:true, status:200, json:async()=>data })
 const mcp = data => json({result:{content:[{text:JSON.stringify(data)}]}})
 const runtime = {
@@ -55,7 +56,14 @@ const runtime = {
     if (pathname==='/v1/external_resources') return json({defines:[]})
     if (pathname==='/v1/policies/avoided') return json([])
     if (pathname==='/v1/requests/recent') return json({requests:[]})
+    if(hostname==='subscription.example') {
+      airports++
+      if(offline)throw Error('offline')
+      return {...json({}),headers:{'subscription-userinfo':'upload=20; download=100; total=10000000'}}
+    }
     if(hostname==='panel.example') {
+      if(pathname==='/api/session/touch')return json({})
+      if(pathname==='/api/nodes')vpsReads++
       if(pathname==='/api/login')return {...json({}),headers:{'Set-Cookie':['session','token'].join('_')+'=mock; Secure'}}
       if(pathname==='/api/nodes')return json({data:[{uuid:'demo',name:'VPS',traffic_limit:1e9,traffic_limit_type:'sum'}]})
       if(pathname==='/api/recent/demo')return json({data:[{uuid:'demo',updated_at:new Date().toISOString(),network:{totalUp:500,totalDown:downloads}}]})
@@ -136,7 +144,7 @@ async function test(){
   await click()
   assert.match((await redraw()),/今日 ↑10K ↓5K/)
   assert.equal(card.getIpData().usageDay,first.usageDay+1)
-  // The manual button refreshes a VPS, but must never force the daily subscription.
+  // A daily row may load on its first refresh, but cannot be forced twice.
   sub.saveSubSettings({...sub.getSubSettings(1),vps:true,panel:'https://panel.example',uuid:'demo',username:'demo',password:'example'},1)
   sub.saveSubSettings({...sub.getSubSettings(2),url:'https://subscription.example'},2)
   await click()
@@ -144,13 +152,43 @@ async function test(){
   now+=4000;downloads=7000
   await click()
   assert.equal(sub.getSubSlotData(1).usedBytes,7500)
+  assert.equal(sub.getSubSlotData(2).usedBytes,120)
+  assert.deepEqual([vpsReads,airports],[2,1])
+  sub.saveSubSettings({...sub.getSubSettings(1),vpsDaily:true},1)
+  sub.saveSubSettings({...sub.getSubSettings(2),airportDaily:false},2)
+  await click(); await click()
+  assert.deepEqual([vpsReads,airports],[2,3])
+  sub.saveSubSettings({...sub.getSubSettings(2),airportDaily:true},2)
+  now+=3600000
+  await sub.refreshSubData();await click()
+  assert.deepEqual([vpsReads,airports],[2,3])
+  assert.equal(sub.needsTraffic(),false)
+  assert(!sub.getSubSlotData(1).stale)
+  now+=86400000;offline=true
+  assert(sub.needsTraffic())
+  await Promise.all([sub.refreshSubData(),sub.refreshSubData(true)])
+  await click()
+  assert.deepEqual([vpsReads,airports],[3,4])
+  assert(sub.getSubSlotData(2).stale)
+  offline=false
+  sub.saveSubSettings({...sub.getSubSettings(2),url:'https://subscription.example/new'},2)
+  await sub.refreshSubData();await click()
+  assert.deepEqual([vpsReads,airports],[3,5])
+  sub.saveSubSettings({...sub.getSubSettings(1),vps:false,url:'https://subscription.example/other'},1)
+  await sub.refreshSubData();await click()
+  assert.deepEqual([vpsReads,airports],[3,6])
+  sub.saveSubSettings({...sub.getSubSettings(1),vps:true},1)
+  assert(sub.getSubSettings(1).vpsDaily)
+  await sub.refreshSubData()
+  assert.deepEqual([vpsReads,airports],[4,6])
   sub.setTrafficBarEnabled(false)
   now+=4000;downloads=8000
   await click()
   assert.equal(sub.getSubSlotData(1).usedBytes,7500)
+  assert.deepEqual([vpsReads,airports],[4,6])
   assert.equal(sub.hasSubConfigured(),false)
   assert(!JSON.stringify([...Storage]).includes('private.example'))
   assert.deepEqual(unknown,[])
-  console.log('PASS manual refresh, all sizes, IP snapshot, time, Surge summary & ranking, fallback, rollover')
+  console.log('PASS manual refresh, all sizes, IP snapshot, time, Surge summary & ranking, fallback, rollover, per-row frequency')
 }
 test().catch(err=>{ console.error(String(err.stack||err).slice(0,700)); process.exitCode=1 })

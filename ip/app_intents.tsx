@@ -12,14 +12,14 @@ export const NextPanelIntent = AppIntentManager.register({
 })
 
 
-/** 手动刷新 IP、当前监控页和 VPS，机场仍按天自动更新。 */
+/** 手动刷新 IP、当前监控页和各行流量，遵守每行的每日限制。 */
 export const RefreshWidgetIntent = AppIntentManager.register({
   name: "RefreshIpWidget",
   protocol: AppIntentProtocol.AppIntent,
   perform: async (_serviceId?: string) => {
     try {
       await Promise.all([
-        refreshSubData(false,true).catch(()=>null),
+        refreshSubData(true).catch(()=>null),
         refreshIpData({ forceTraffic: true }).catch(() => null),
       ])
     } finally {
