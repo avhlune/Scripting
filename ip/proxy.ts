@@ -146,7 +146,7 @@ function surgeConnectMs(r:any): number | undefined {
 }
 
 type Counters = [number,number,number]
-type Usage = { day:number; at:number; start:number; rows:Record<string,Counters>; up:number; down:number }
+type Usage = { nodeTotals?:Record<string,number>; day:number; at:number; start:number; rows:Record<string,Counters>; up:number; down:number }
 const USAGE_KEY=['ipw','surge','today','v1'].join('_')
 export const usageDay=(ms:number)=>Math.floor((ms+28800000)/86400000)
 function loadUsage():Usage|undefined {
@@ -160,7 +160,7 @@ export function rollUsage(raw:any, now:number, old?:Usage):Usage {
   const same=old?.day===day
   const continuous=same && old?.start===start
   const rows: Record<string,Counters> = continuous ? {...old!.rows} : {}
-  let up=same?old!.up:0,down=same?old!.down:0
+  let up=same?old!.up:0,down=same?old!.down:0,nodeTotals:Record<string,number>=same?{...(old.nodeTotals||{})}:{}
   const newSession=start*1000 >= (old?.at??now+1) && usageDay(start*1000)===day
   for (const [name,v] of Object.entries(raw.connector) as [string,any][]) {
     if(!name || isBuiltin(name) || /^(?:DIRECT|REJECT)(?:$|[- :])/i.test(name))continue
@@ -175,9 +175,9 @@ export function rollUsage(raw:any, now:number, old?:Usage):Usage {
     if(tx<0||rx<0||tests<0||tx+rx===0)continue
     const net=Math.max(0,tx+rx-tests)
     const addUp=Math.round(net*tx/(tx+rx))
-    up+=addUp; down+=net-addUp
+    up+=addUp; down+=net-addUp;nodeTotals[name]=(nodeTotals[name]||0)+net
   }
-  return {day,at:now,start,rows,up,down}
+  return {day,at:now,start,rows,up,down,nodeTotals}
 }
 
 function unit(n:number){
@@ -206,6 +206,111 @@ export async function sampleUsage():Promise<boolean>{
     Storage.set(USAGE_KEY,next,{shared:true})
     return true
   }catch{return false}
+}
+
+export type PanelPage='traffic'|'route'|'speed'|'health'|'nodes'
+export interface PanelSettings { page:number; enabled:Record<PanelPage,boolean>; site1:string; expect1:string; site2:string; expect2:string }
+export interface PanelData { page:PanelPage; title:string; lines:string[]; alert:string; alertLevel:'none'|'warn'|'danger'; peak:string; bars:number[]; checkedAt:string; stale:boolean }
+const PANEL_KEY='{{SECRET_ij2wuawy}}'
+export const PAGES:PanelPage[]=['traffic','route','speed','health','nodes']
+const normHost=(s:string)=>s.trim().replace(/^https?:\/\//i,'').split(/[/?#]/)[0].toLowerCase()
+const shortPol=(s:string)=>s.replace(/^策略[组]?/,'').replace(/_No_Resolv$/i,'').slice(0,8)||'未知'
+const siteLabel=(s:string)=>{const h=normHost(s);if(h.includes('muse.ai'))return 'Muse';if(h.includes('youtube.com'))return 'YouTube';if(h.includes('chatgpt.com'))return 'ChatGPT';if(h.includes('claude.ai'))return 'Claude';if(h==='meta.ai'||h.endsWith('.meta.ai'))return 'Meta';return h.split('.')[0].slice(0,7)||'网站'}
+export function getPanelSettings():PanelSettings {
+ let raw:any={};try{raw=Storage.get(PANEL_KEY,{shared:true})||{}}catch{}
+ const enabled=raw.enabled||{};for(const k of PAGES)if(typeof enabled[k]!=='boolean')enabled[k]=true
+ return {page:Math.max(0,Math.min(4,Number(raw.page)||0)),enabled,site1:String(raw.site1||'muse.ai'),expect1:String(raw.expect1||'台湾'),site2:String(raw.site2||'www.youtube.com'),expect2:String(raw.expect2||'美国')}
+}
+export function savePanelSettings(s:PanelSettings){
+ const clean={...s,site1:normHost(s.site1),site2:normHost(s.site2),expect1:s.expect1.trim(),expect2:s.expect2.trim()}
+ Storage.set(PANEL_KEY,clean,{shared:true});return clean
+}
+export function nextPanelPage(){
+ const s=getPanelSettings();s.page=(s.page+1)%PAGES.length
+ for(let i=0;i<PAGES.length&&!s.enabled[PAGES[s.page]];i++)s.page=(s.page+1)%PAGES.length
+ s.page=savePanelSettings(s).page;return s.page
+}
+export function currentPanelPage():PanelPage{const s=getPanelSettings();return s.enabled[PAGES[s.page]]?PAGES[s.page]:'traffic'}
+
+async function mcpCall(s:{endpoint:string;secret:string},name:string,args:any){
+ const base=normalizeEndpoint(s.endpoint,DEFAULT_ENDPOINT.surge)
+ const r=await getJsonPost(`${base}/v1/mcp`,{'X-Key':s.secret.trim(),Accept:'application/json'},1000,{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})
+ const text=r?.result?.content?.[0]?.text
+ if(!text||r?.result?.isError)throw Error('MCP调用失败')
+ return JSON.parse(text)
+}
+async function getJsonPost(url:string,headers:Record<string,string>,timeoutMs:number,body:any){
+ let timer:any
+ try{return await Promise.race([
+  fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),allowInsecureRequest:url.startsWith('http://'),timeout:Math.ceil(timeoutMs/1000)}).then(async(r:any)=>{
+   if(!r?.ok)throw Error('HTTP '+r?.status)
+   return r.json()
+  }),new Promise<never>((_,rej)=>{timer=setTimeout(()=>rej(Error('超时')),timeoutMs)})
+ ])}finally{clearTimeout(timer)}
+}
+
+export interface SpeedInfo { title:string; alert:string; level:'none'|'warn'|'danger'; peak:string; bars:number[] }
+export async function readPanel(page:PanelPage):Promise<SpeedInfo>{
+ const s=getProxySettings();if(s.client!=='surge'||!s.secret.trim())return {title:page==='traffic'?'':'配置 Surge',alert:'',level:'none',peak:'',bars:[]}
+ const base=normalizeEndpoint(s.endpoint,DEFAULT_ENDPOINT.surge),h={'X-Key':s.secret.trim()},p=getPanelSettings()
+ if(page==='traffic')return {title:proxyToday(),alert:'',level:'none',peak:'',bars:[]}
+ if(page==='route'){
+  const [a,b]=await Promise.all([mcpCall(s,'match_rule',{target:normHost(p.site1)}),mcpCall(s,'match_rule',{target:normHost(p.site2)})])
+  const pa=shortPol(String(a?.policy||'未知')),pb=shortPol(String(b?.policy||'未知')),ea=p.expect1.trim(),eb=p.expect2.trim()
+  const bad=(ea&&pa!==shortPol(ea))||(eb&&pb!==shortPol(eb))
+  return {title:`${siteLabel(p.site1)} ${pa} · ${siteLabel(p.site2)} ${pb}`,alert:bad?`分流偏离 ${p.site1} → ${pa}`:'',level:bad?'danger':'none',peak:'',bars:[]}
+ }
+ if(page==='speed'){
+  const d=await getJson(`${base}/v1/traffic/speed`,h,1000)
+  if(!d||!Array.isArray(d.downloadSpeedHistory))throw Error('不支持速率')
+  const arr=d.downloadSpeedHistory.slice(-24).map(Number).map(n=>Number.isFinite(n)&&n>=0?n:0)
+  const max=Math.max(1,...arr)
+  const bars=arr.map(v=>Math.max(1,Math.round(v/max*14)))
+  const peakB=Math.max(...arr)
+  return {title:`60s 下载  ${formatSpeed(peakB)}`,alert:'',level:'none',peak:peakB<1024?peakB+'B':peakB<1048576?Math.round(peakB/1024)+'K/s':(peakB/1048576).toFixed(1)+'M/s',bars}
+ }
+ if(page==='health'){
+  const [out,res,av]=await Promise.all([getJson(`${base}/v1/outbound`,h,1000),getJson(`${base}/v1/external_resources`,h,1000),getJson(`${base}/v1/policies/avoided`,h,900).catch(()=>null)])
+  if(!out?.mode||!Array.isArray(res?.defines))throw Error('状态读取失败')
+  const list=res.defines,ready=list.filter((x:any)=>x.ready===true).length
+  const mode=out.mode==='rule'?'规则':out.mode==='direct'?'直连':'全局'
+  const alert=out.mode!=='rule'?`Surge ${mode}模式`:ready<list.length?`资源未就绪 ${ready}/${list.length}`:''
+  return {title:`资源 ${ready}/${list.length} · ${mode}`,alert,level:alert?(ready<list.length||out.mode!=='rule')?'warn':'none':'none',peak:'',bars:[]}
+ }
+ const u=loadUsage();const items=Object.entries(u?.nodeTotals||{}).filter(([,v]:any)=>v>0).sort((a:any,b:any)=>b[1]-a[1]).slice(0,2)
+ return {title:items.length?items.map(([k,v]:any)=>`${shortPol(k)} ${Math.round(Number(v)/1048576)}M`).join(' · '):'节点统计中',alert:'',level:'none',peak:'',bars:[]}
+}
+function formatSpeed(n:number){return n<1024?n+'B/s':n<1048576?Math.round(n/1024)+'K/s':(n/1048576).toFixed(1)+'M/s'}
+
+// 右上角轮换面板缓存与全局异常监控。
+const PANEL_CACHE='{{SECRET_af7ozrno}}'
+function readPanelCache():any{try{return Storage.get(PANEL_CACHE,{shared:true})||null}catch{return null}}
+export function getPanelState():any{
+  const c=readPanelCache()
+  if(c&&c.data)return c.data
+  return {page:'traffic',title:proxyToday(),alert:'',level:'none',peak:'',bars:[],checkedAt:'',stale:false}
+}
+export async function refreshPanelNow():Promise<any>{
+  const page=currentPanelPage(), old=getPanelState()
+  try {
+    const jobs:Promise<SpeedInfo>[]=[]
+    if(page!=='health')jobs.push(readPanel('health').catch(()=>null as any))
+    if(page!=='route')jobs.push(readPanel('route').catch(()=>null as any))
+    const extras=(await Promise.all(jobs)).filter(Boolean)
+    const main=await readPanel(page)
+    // 严重度优先：danger 高于 warn，普通异常高于本页面提示。
+    const candidates=[...extras.map(x=>x.alert),main.alert].filter(Boolean)
+    let alert='',level:'none'|'warn'|'danger'='none'
+    for(const e of [...extras,main]){
+      if(!e.alert)continue
+      if(level!=='danger'&&(e.level==='danger'||!alert)){alert=e.alert;level=e.level}
+    }
+    const next={...main,alert:alert||main.alert,level:alert?level:main.level,page,checkedAt:new Date().toISOString(),stale:false}
+    Storage.set(PANEL_CACHE,{data:next},{shared:true});return next
+  }catch{
+    const fallback={...old,stale:true}
+    Storage.set(PANEL_CACHE,{data:fallback},{shared:true});return fallback
+  }
 }
 
 async function surgeMeta(s: ProxySettings, host:string, startedAt:number): Promise<ProxyMeta | null> {

@@ -4,6 +4,7 @@
 export interface SubCardData {
   vps?: boolean
   stale?: boolean
+  pace?:'normal'|'fast'|'critical'
   rev?: string
   ok: boolean
   name: string
@@ -53,6 +54,7 @@ export interface LoonStatus {
 }
 
 export interface IpCardData {
+  panel?: { page:string; title:string; alert:string; level:'none'|'warn'|'danger'; peak:string; bars:number[]; checkedAt:string; stale:boolean }
   usageDay?: number
   usageFailed?: boolean
   change?: string

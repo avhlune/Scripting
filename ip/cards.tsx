@@ -12,7 +12,7 @@ import {
   Widget,
   ZStack,
 } from "scripting"
-import { RefreshWidgetIntent } from "./app_intents"
+import { RefreshWidgetIntent, NextPanelIntent } from "./app_intents"
 import { THEME, formatTime, remainColor } from "./theme"
 import {
   IpCardData,
@@ -174,7 +174,7 @@ function subRightText(sub: SubCardData): string {
 
 /** 双订阅时的紧凑订阅行：字号比单条小 0.5-1pt，列宽固定让两行进度条对齐 */
 function SubCompactRow({ sub }: { sub: SubCardData }) {
-  const color = sub.ok ? THEME.green : THEME.dim
+  const color = !sub.ok ? THEME.dim : sub.pace === 'critical' ? THEME.red : sub.pace === 'fast' ? THEME.orange : THEME.green
   const right = subRightText(sub)
   return (
     <HStack spacing={5} alignment="center" frame={{ maxWidth: "infinity", height: 11 }}>
@@ -229,6 +229,26 @@ function SubCompactRow({ sub }: { sub: SubCardData }) {
         </Text>
       ) : null}
     </HStack>
+  )
+}
+
+function PanelBadge({ panel, small, fallback }: { panel:any; small:boolean; fallback:string }) {
+  const alert = !!panel?.alert && !panel?.stale
+  const color = alert ? (panel.level === 'danger' ? THEME.red : THEME.orange) : panel?.stale ? THEME.dim : THEME.accent
+  const text = panel?.stale ? `缓存 ${String(panel?.title || fallback).replace(/^今日代理 /,'')}` : (panel?.alert || panel?.title || fallback)
+  return (
+    <Button intent={NextPanelIntent()} buttonStyle="plain">
+      {panel?.page === 'speed' && panel?.bars?.length ? (
+        <HStack spacing={5} alignment="center">
+          {!small ? <HStack spacing={1.5} alignment="bottom" frame={{ height:16 }}>
+            {panel.bars.slice(-14).map((v:number,i:number)=><RoundedRectangle key={i} fill={THEME.green} frame={{ width:2.2,height:Math.max(2,v) }} cornerRadius={0.5} />)}
+          </HStack> : null}
+          <Text font={10.5} fontWeight="semibold" foregroundStyle={color} monospacedDigit lineLimit={1} minScaleFactor={0.6}>{small ? text.replace('60s 下载  ','') : `60s ${panel?.peak || text}`}</Text>
+        </HStack>
+      ) : (
+        <Text font={small?10:10.5} fontWeight="semibold" foregroundStyle={color} lineLimit={1} minScaleFactor={0.56}>{text}</Text>
+      )}
+    </Button>
   )
 }
 
@@ -351,7 +371,7 @@ export function IpCard({
     // 两条订阅且第二条可用：底栏两行，分隔带整体上移
     const dualSub = Boolean(sub && sub2)
     const subPct = sub ? Math.round(sub.pct * 10) / 10 : 0
-    const subColor = sub?.ok ? THEME.green : THEME.dim
+    const subColor = sub?.ok ? (sub.pace === 'critical' ? THEME.red : sub.pace === 'fast' ? THEME.orange : THEME.green) : THEME.dim
     const subRemain = sub ? subRemainText(sub) : ''
     const subRight = sub ? subRightText(sub) : ''
 
@@ -379,7 +399,7 @@ export function IpCard({
             {topTitle}
           </Text>
           <Spacer minLength={6} />
-          <Text font={10.5} fontWeight="semibold" foregroundStyle={old||data.change?THEME.orange:THEME.accent} lineLimit={1} minScaleFactor={0.65}>{badge}</Text>
+          <PanelBadge panel={old ? { ...data.panel, stale:true } : data.change && data.panel ? { ...data.panel, alert:data.change, level:'warn', title:data.panel.title } : data.panel} small={false} fallback={badge} />
           <RefreshButton serviceId="ip" />
         </HStack>
 
@@ -654,6 +674,7 @@ export function IpCard({
           {topTitle}
         </Text>
         <Spacer minLength={3} />
+        <PanelBadge panel={old||data.note==='刷新失败' ? {...data.panel,stale:true} : data.change&&data.panel?{...data.panel,alert:data.change,level:'warn'}:data.panel} small={true} fallback={traffic} />
         <RefreshButton serviceId="ip" />
       </HStack>
 

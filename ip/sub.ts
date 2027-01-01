@@ -189,8 +189,17 @@ export function resetHeaders(res: any) {
 
 const DAY_MS=86400000, CN_OFFSET=8*3600000
 function cnDate(t:number){return new Date(t+CN_OFFSET).toISOString().slice(0,10)}
+function paceOf(d:SubCardData, day:number, daysLeft:number, now:number){
+  if(!d.totalBytes||!day||!daysLeft)return 'normal'
+  const wall=new Date(now+CN_OFFSET),m=wall.getUTCMonth()
+  const prev=Date.UTC(wall.getUTCFullYear(),m,day)-CN_OFFSET
+  const start=prev<=now?prev:(Date.UTC(wall.getUTCFullYear(),m-1,day)-CN_OFFSET)
+  const elapsed=Math.max(0.5,(now-start)/DAY_MS)
+  const ratio=(d.remainBytes/daysLeft)/(d.usedBytes/elapsed)
+  return ratio<0.8?'critical':ratio<1.05?'fast':'normal'
+}
 export function withReset(d:SubCardData,s:SubSettings,now=Date.now()):SubCardData {
-  if (s.vps || !d.ok) return d
+  if (!d.ok) return d
   const mode=s.mode || 'auto'
   const limit = d.expireAt || 0
   const expired = limit>0 && limit<=now
@@ -211,6 +220,7 @@ export function withReset(d:SubCardData,s:SubSettings,now=Date.now()):SubCardDat
   const resetLabel = expired ? '已到期' : mode==='none' ? '不重置' : pastExpiry ? `到期 ${d.expireText.slice(5)}` : !days ? '重置未知' : mode==='expire' ? `约${days}天重置` : `${days}天重置`
   const crossed=!!d.autoAt && d.autoAt<=now && Date.parse(d.updatedAt)<d.autoAt
   return {...d, resetLabel, resetDay:day, nextResetText:next?cnDate(next):'', daysToReset:days,
+    pace:paceOf(d,day,days,now),
     dailyBytes:days?d.remainBytes/days:0,stale:!!d.stale||crossed||now-Date.parse(d.updatedAt)>DAY_MS}
 }
 

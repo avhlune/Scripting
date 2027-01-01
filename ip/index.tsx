@@ -22,6 +22,9 @@ import {
   refreshIpData,
 } from "./ipcard"
 import {
+  getPanelSettings, savePanelSettings, PAGES, PanelPage,
+} from "./proxy"
+import {
   getSubSettings, SubSettings, ZONT_PANEL, ZONT_ID,
   saveSubSettings,
   hasSubConfigured,
@@ -41,7 +44,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.3.0-beta.9"
+const APP_VERSION = "1.3.0-beta.10"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const gAlert = (m: string) => Dialog.alert(m)
@@ -296,6 +299,32 @@ function SubConfigView(){
   </List></NavigationStack>
 }
 
+function TopInfoConfigView(){
+  const dismiss=Navigation.useDismiss()
+  const init=getPanelSettings()
+  const [enabled,setEnabled]=useState(init.enabled)
+  const [site1,setSite1]=useState(init.site1),[expect1,setExpect1]=useState(init.expect1)
+  const [site2,setSite2]=useState(init.site2),[expect2,setExpect2]=useState(init.expect2)
+  const titles:Record<PanelPage,string>={traffic:'今日代理流量',route:'自定义分流检查',speed:'60 秒下载曲线',health:'Surge 运行状态',nodes:'今日节点用量排行'}
+  const save=async()=>{
+    if(!PAGES.some(k=>enabled[k]))return
+    savePanelSettings({...init,enabled,site1,expect1,site2,expect2})
+    dismiss();await refreshIpData().catch(()=>null);Widget.reloadAll()
+  }
+  return (
+    <NavigationStack>
+      <List navigationTitle="右上角信息" navigationBarTitleDisplayMode="inline" toolbar={{confirmationAction:<Button title="保存" action={save}/>}}>
+        <Section header={<Text>点击桌面右上角轮换</Text>} footer={<Text>至少开启一项。异常提醒优先于手动选择的内容。</Text>}>
+          {PAGES.map(k=><Toggle key={k} title={titles[k]} value={!!enabled[k]} onChanged={v=>{if(!v&&PAGES.filter(x=>enabled[x]).length===1)return;setEnabled({...enabled,[k]:v})}}/>)}
+        </Section>
+        <Section header={<Text>分流检查与预期策略</Text>} footer={<Text>填写域名和策略组或节点名称，例如台湾、美国。匹配策略与预期不一致时标红提醒。显示的是策略匹配结果。</Text>}>
+          <TextField title="网站 1" value={site1} onChanged={setSite1}/><TextField title="预期策略 1" value={expect1} onChanged={setExpect1}/>
+          <TextField title="网站 2" value={site2} onChanged={setSite2}/><TextField title="预期策略 2" value={expect2} onChanged={setExpect2}/>
+        </Section>
+      </List>
+    </NavigationStack>
+  )
+}
 // ─────────────────────── 使用说明 ───────────────────────
 function GuideView() {
   const dismiss = Navigation.useDismiss()
@@ -325,6 +354,7 @@ function GuideView() {
           <Q q="不配也能用" a="落地 IP、归属地、运营商都自动获取；左栏「代理入口」需对接代理软件后才能显示。" />
           <Q q="代理软件对接（可选）" a="用来显示节点名和代理入口（入口 IP、归属地、运营商）。支持 Surge、Stash / Clash(Mihomo)、Loon MCP（入口需手填映射）；Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
           <Q q="流量来源" a="每行可选机场或 Lite-Plus。打开 VPS 开关可直接使用 ZONT。进度与百分比均指剩余量，G 按 GiB 换算。VPS 采用公开探针的数据，机场重置日按到期日推算。" />
+          <Q q="异常提醒" a="分流偏离预期、非规则模式、资源未就绪或出口 IP 变化时会覆盖右上角显示，恢复后回到原页面。" />
           <Q q="今日代理流量" a="Surge 汇总本机所有代理节点，↑ 上传、↓ 下载。北京时间每日首次采样起算，排除直连，扣除测速合计后按比例估算上下行。跨日及重启可能漏计。切换出口时优先提示变化。" />
         </Section>
         <Section header={<Text>常见问题</Text>} footer={<Text>{`IP v${APP_VERSION} · 密钥与订阅链接只存本机 Keychain`}</Text>}>
@@ -387,6 +417,7 @@ export default function ConfigView() {
         </Section>
 
         <Section header={<Text>配置</Text>} footer={<Text>绿点已启用，黄点未配置（可选）。</Text>}>
+          <StatusRow on={true} title="右上角信息" sub="点击切换 5 种监控 · 异常优先提醒" button="设置" action={async()=>{await Navigation.present(<TopInfoConfigView/>);reload()}}/>
           <StatusRow
             on={proxyOn}
             title="代理软件对接"

@@ -3,7 +3,7 @@
 //   - 缓存双通道写入（Storage + App Group 文件），防止沙盒丢数据
 //   - 全并行探测 + 硬超时，确保小组件不超时
 // ============================================================
-import { sampleUsage, usageDay } from './proxy'
+import { sampleUsage, usageDay, refreshPanelNow, getPanelState } from './proxy'
 import { DEFAULT_IP_DATA, IpCardData } from "./types"
 import {
   fetchIpApi,
@@ -226,11 +226,13 @@ export async function refreshIpData(): Promise<IpCardData> {
   try {
     // 阶段 1：真实落地(ip-api) + 属性(IPPure) + 国内直连(myip4) 三路并行
     // 直连探测仅用于后台分流/直连判定（detectVpnState），不再在卡片上展示
-    const [landing, ippure, direct, usageOK] = await Promise.all([
+    const panelPromise=sampleUsage().then(() => refreshPanelNow()).catch(() => getPanelState())
+    const [landing, ippure, direct, usageOK, panel] = await Promise.all([
       fetchIpApi("", 3800),
       fetchIppure(3800),
       fetchDirectInfo(prev.directIp).catch(() => null),
-      sampleUsage(),
+      panelPromise.then(()=>true),
+      panelPromise,
     ])
 
     const hasLanding = Boolean(landing && landing.ip)
@@ -312,6 +314,7 @@ export async function refreshIpData(): Promise<IpCardData> {
 
     const data: IpCardData = {
       ok: true,
+      panel,
       usageDay:usageDay(Date.now()), usageFailed:!usageOK,
       change: !prev.ok?'':prev.countryCode&&countryCode&&prev.countryCode!==countryCode?`地区 ${prev.countryCode} → ${countryCode}`:prev.ip.toLowerCase()!==landingIp.toLowerCase()?'出口 IP 已变化':'',
       ip: landingIp || "--",
@@ -340,7 +343,7 @@ export async function refreshIpData(): Promise<IpCardData> {
     return data
   } catch (e) {
     console.log("IP 检测刷新失败:", e)
-    return {...prev,note:"刷新失败"}
+    return {...prev,note:"刷新失败",panel:{...getPanelState(),stale:true}}
   }
 }
 
