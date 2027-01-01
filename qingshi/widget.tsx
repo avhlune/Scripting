@@ -34,19 +34,35 @@ function right(rows:Entry[],now:number){
  </HStack>})}
  </VStack>
 }
+function forecast(w:any,now:number,s:string,desc:string){
+ const date=new Date(now)
+ const days=[0,1,2].map(i=>{
+  const dt=new Date(date.getFullYear(),date.getMonth(),date.getDate()+i)
+  const x=w.days?.find((d:any)=>new Date(d.t).toDateString()===dt.toDateString())
+  const lo=parseFloat(x?.lo),hi=parseFloat(x?.hi)
+  return {name:i===0?'今天':i===1?'明天':'周'+'日一二三四五六'[dt.getDay()],lo,hi,valid:isFinite(lo)&&isFinite(hi)&&lo<=hi,x}
+ })
+ const valid=days.filter(a=>a.valid),low=Math.min(...valid.map(a=>a.lo)),span=Math.max(1,Math.max(...valid.map(a=>a.hi))-low)
+ const direction=w.wind?.match(/^(.+?风)/)?.[1]
+ return <VStack alignment="leading" spacing={2} frame={{minWidth:0,maxWidth:'infinity',alignment:'leading'}}>
+ <HStack spacing={5} frame={{height:32}}>{label(w.v,29,'white','light')}{icon(s,17)}{label(desc,11.5,'white','semibold')}<Spacer minLength={0}/>{direction?label(direction,10,dim):null}</HStack>
+ {days.map(({name,x,valid,lo,hi},i)=>{
+ const left=valid?Math.min(45,(lo-low)*48/span):0,width=valid?Math.min(48-left,Math.max(3,(hi-lo)*48/span)):0
+ const tint=['#92DEFF','#80DFCC','#FFB574'][i]
+ return <HStack key={name} spacing={1} frame={{height:15}}>
+ <Text font={10.5} foregroundStyle="white" frame={{width:23,alignment:'leading'}}>{name}</Text><Spacer minLength={0}/>
+ <Image systemName={x?.code?symbol(x.code,false):x?.icon||'minus'} symbolRenderingMode="multicolor" font={11} frame={{width:16}} foregroundStyle="white"/>
+ <Text font={10.5} foregroundStyle={dim as any} frame={{width:25,alignment:'trailing'}} lineLimit={1} minScaleFactor={0.7}>{x?.lo||'–'}</Text><Spacer minLength={0}/>
+ <ZStack alignment="leading" frame={{width:48,height:4}}>
+ <Image systemName="rectangle.fill" resizable frame={{width:48,height:4}} cornerRadius={2} foregroundStyle="rgba(190,210,246,0.24)"/>
+ {valid?<HStack spacing={0}>{left>0?<Spacer frame={{width:left}}/>:null}<Image systemName="rectangle.fill" resizable frame={{width,height:4}} cornerRadius={2} foregroundStyle={tint as any}/></HStack>:null}
+ </ZStack>
+ <Text font={10.5} foregroundStyle="white" frame={{width:23,alignment:'trailing'}} lineLimit={1} minScaleFactor={0.7}>{x?.hi||'–'}</Text>
+ </HStack>})}</VStack>
+}
 function middle(w:any,now:number,rows:Entry[],today:any,s:string,desc:string){
- const sun=(w.days||[]).flatMap((x:any)=>[{t:x.rise,name:'日出'},{t:x.set,name:'日落'}]).filter((x:any)=>x.t>now).sort((a:any,b:any)=>a.t-b.t)[0]
- const later=w.hours?.find((x:any)=>x.v&&x.v!=='–'&&x.t>=now+5*H&&x.t<now+6*H)
  return <ZStack alignment="center" frame={{maxWidth:'infinity'}}>
- <HStack spacing={18} frame={{maxWidth:'infinity'}}>
- <VStack alignment="leading" spacing={3} frame={{minWidth:0,maxWidth:'infinity',alignment:'leading'}}>
- <HStack spacing={9}>{label(w.v,36,'white','light')}{icon(s,21)}{label(desc,12,'white','semibold')}</HStack>
- {label(`高 ${today?.hi||'–'}   低 ${today?.lo||'–'}   体感 ${w.feel}`,11)}
- {label(`${w.wind||'风速暂缺'}   ·   湿度 ${w.humidity||'–'}`,10.8,dim)}
- <HStack spacing={9}>{sun?label(sun.name+' '+clock(sun.t),10.5,'#FFDA88','semibold'):null}{later?label(String(new Date(later.t).getHours()).padStart(2,'0')+'时 '+later.v,10.5,'#A2E3FF','semibold'):label(w.source||'天气',10,dim)}</HStack>
- </VStack>
- {right(rows,now)}
- </HStack>
+ <HStack spacing={18} frame={{maxWidth:'infinity'}}>{forecast(w,now,s,desc)}{right(rows,now)}</HStack>
  <Image systemName="rectangle.fill" resizable frame={{width:0.7,height:78}} foregroundStyle="rgba(255,255,255,0.24)"/>
  </ZStack>
 }
@@ -59,11 +75,11 @@ function metrics(w:any,now:number,wide:boolean){
 }
 function footer(w:any,now:number){
  const m=headline(w,now)
- return <HStack spacing={4} frame={{maxWidth:'infinity',height:19,alignment:'center'}}>
- <Image systemName={m.alert?'exclamationmark.triangle.fill':w.configured?'drop.fill':'cloud.fill'} font={10} frame={{width:13}} foregroundStyle={m.alert?'#FFCE69':'#BEE5FF'}/>
- {label(m.text,11.5,m.alert?'#FFDA80':'white','semibold')}
- <Image systemName="drop.fill" font={10} frame={{width:13}} opacity={0}/>
- </HStack>
+ if(m.alert||!w.alertOk&&w.configured||w.summary&&now-w.rainTime<1200000&&!/未来两小时无降水|未来2小时无降水/.test(w.summary))return <HStack spacing={4} frame={{height:19}}><Spacer minLength={0}/>{icon(m.alert?'exclamationmark.triangle.fill':'cloud.rain.fill',11)}{label(m.text,11.5,m.alert?'#FFCE69':'white','semibold')}<Spacer minLength={0}/></HStack>
+ const sun=(w.days||[]).flatMap((x:any)=>[{t:x.rise,name:'sunrise.fill'},{t:x.set,name:'sunset.fill'}]).filter((x:any)=>x.t>now).sort((a:any,b:any)=>a.t-b.t)[0]
+ const rain=w.configured&&w.summary&&now-w.rainTime<1200000?'2h 无雨':'暂缺'
+ const values=[['thermometer.medium',w.feel||'–','#FFAB98'],['drop.fill',w.humidity||'–','#97D9FF'],['wind',w.wind?.match(/([0-9]+级)$/)?.[1]||w.speed?.replace(' 公里/时','km/h')||'–','#90E7D7'],[sun?.name||'sunrise.fill',sun?clock(sun.t):'–','#FFD772'],['umbrella.fill',rain,'#A0E2FF']]
+ return <HStack spacing={1} frame={{height:19}}>{values.map(([sym,v,c],i)=><HStack key={i} spacing={2} frame={{minWidth:0,maxWidth:'infinity'}}><Spacer minLength={0}/><Image systemName={sym} font={11} foregroundStyle={c as any}/>{label(v,10.7,'white','semibold')}<Spacer minLength={0}/>{i<4?<Image systemName="rectangle.fill" resizable frame={{width:0.6,height:10}} foregroundStyle="rgba(255,255,255,0.22)"/>:null}</HStack>)}</HStack>
 }
 function card(w:any,events:boolean[],now:number,wide:boolean,rows:Entry[]){
  if(!w)w={name:'打开晴时获取天气',v:'–°',feel:'–',days:[],at:now,condition:'天气待更新'}

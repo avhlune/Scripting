@@ -11,7 +11,7 @@ export function temp(t:any){if(t?.value==null)return '–';let v=Number(t.value)
 function wind(w:any){let s=w?.speed??w;if(s?.value==null)return s?.formatted||'–';let u=s.symbol||s.unit||'',v=s.value;if(/^(m\/s|米\/秒|mps)$/.test(u))v*=3.6;else if(/mph|mi\/h/.test(u))v*=1.609344;else if(/kt|kn/.test(u))v*=1.852;else if(!/km\/h|kph|公里\/时|千米\/小时/.test(u))return s.formatted||`${Math.round(v)} ${u}`;return Math.round(v)+' 公里/时'}
 export async function refresh(init=false,force=false){
  const now=Date.now(),old=cached(),cfg=config()
- if(!init&&!force&&old&&old.layout===14&&now-old.at<900000&&!!cfg===old.configured&&new Date(old.at).toDateString()===new Date(now).toDateString())return old
+ if(!init&&!force&&old&&old.layout===15&&now-old.at<900000&&!!cfg===old.configured&&new Date(old.at).toDateString()===new Date(now).toDateString())return old
  const pos=await limit(Promise.resolve().then(()=>Location.requestCurrent()),init?20000:1300)
  const p=pos?{latitude:pos.latitude,longitude:pos.longitude}:old?.p
  if(!p)return null
@@ -21,7 +21,7 @@ export async function refresh(init=false,force=false){
  const status:string[]=[],labels:Record<string,string>={now:'实况',day:'每日',hour:'逐时',rain:'降水',alert:'预警'}
  async function read(k:string,age=0){
  if(!cfg)return null
- if(!force&&!init&&(k!=='hour'||prev?.hours?.[0]?.v)&&prev?.[k+'Time']&&now-prev[k+'Time']<age)return {reuse:true}
+ if(!force&&!init&&(k!=='day'||(prev?.layout===15&&new Date(prev.dayTime).toDateString()===new Date(now).toDateString()))&&(k!=='hour'||prev?.hours?.[0]?.v)&&prev?.[k+'Time']&&now-prev[k+'Time']<age)return {reuse:true}
  const result:any=await limit(query(cfg,p,k,ms),ms)
  if(!result||result.error){status.push(labels[k]+' '+(result?.error||'超时'));return null}
  return result
@@ -32,13 +32,13 @@ export async function refresh(init=false,force=false){
  const place=places?.[0],city=place?.locality||place?.administrativeArea||'',area=place?.subLocality||''
  const name=(city+(city.endsWith(area)?'':area))||prev?.name||'当前位置'
  if(init&&cur){const fields=(x:any)=>Object.keys(x||{}).join(', ');Storage.set('sky.fields',`实况 · ${fields(cur)}\n风 · ${fields(cur.wind)}\n每日 · ${fields(day?.forecast?.[0])}`,opt)}
- const days=d?.reuse?prev.days:d?d.days.map((x:any)=>({t:Date.parse(x.forecastStartTime)+12*H,hi:temp(x.temperatureMax),lo:temp(x.temperatureMin),rise:Date.parse(x.astro?.sunrise)||0,set:Date.parse(x.astro?.sunset)||0})):day?.forecast?.map(x=>({t:stamp(x.date),hi:temp(x.highTemperature),lo:temp(x.lowTemperature)}))||prev?.days||[]
+ const days=d?.reuse?prev.days:d?d.days.map((x:any)=>({t:Date.parse(x.forecastStartTime)+12*H,code:x.daytime?.condition?.code,hi:temp(x.temperatureMax),lo:temp(x.temperatureMin),rise:Date.parse(x.astro?.sunrise)||0,set:Date.parse(x.astro?.sunset)||0})):day?.forecast?.map(x=>({t:stamp(x.date),icon:(x as any).symbolName,hi:temp(x.highTemperature),lo:temp(x.lowTemperature)}))||prev?.days||[]
  const hours=h?.reuse?prev.hours:h?h.hours.map((x:any)=>({t:Date.parse(x.forecastTime),v:temp(x.temperature),pop:x.precipitation?.probability})):[]
  const current:any=q||cur,humidity=current?.humidity
  const alerts=a?warnings(a,now):(prev?.alerts||[]).filter((x:any)=>x.until>now&&now-prev.alertTime<1800000)
  const rainTime=Date.parse(r?.updateTime)||now
  const base=current?{at:now,v:temp(current.temperature),feel:temp(q?q.feelsLike:cur?.apparentTemperature),source:q?'和风':'Apple',condition:q?q.condition?.text:cur?.condition,icon:cur?.symbolName,code:q?.condition?.code,humidity:humidity==null?'–':Math.round(100*humidity)+'%',wind:q?(direction(q.wind)||wind(q.wind)):wind(cur?.wind),speed:wind(current.wind)}:prev||{v:'–°',feel:'–°',source:'暂无实况',at:0}
- const snap={...base,layout:14,p,name,located:!!pos,configured:!!cfg,days,hours,dayTime:d?.reuse?prev.dayTime:d?now:0,hourTime:h?.reuse?prev.hourTime:h?now:0,alerts,alertTime:a?now:prev?.alertTime||0,alertOk:!!a,summary:r?.summary||'',rainTime,status,failed:!current}
+ const snap={...base,layout:15,p,name,located:!!pos,configured:!!cfg,days,hours,dayTime:d?.reuse?prev.dayTime:d?now:0,hourTime:h?.reuse?prev.hourTime:h?now:0,alerts,alertTime:a?now:prev?.alertTime||0,alertOk:!!a,summary:r?.summary||'',rainTime,status,failed:!current}
  Storage.set(key,snap,opt);return snap
 }
 export function headline(w:any,now:number){
