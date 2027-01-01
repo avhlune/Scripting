@@ -26,7 +26,7 @@ import {
 } from "./magpie"
 import { WIDGET_OPTIONS } from "./types"
 
-const APP_VERSION = "2.3.3"
+const APP_VERSION = "2.3.4"
 const gPrompt = (o: any) => Dialog.prompt(o)
 const gAlert = (m: string) => Dialog.alert(m)
 const gConfirm = (m: string) => Dialog.confirm(m)

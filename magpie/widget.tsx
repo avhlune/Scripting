@@ -1,5 +1,5 @@
 import { GPTCard } from "./gpt_card"
-import { cachedGPT, refreshGPT } from "./magpie"
+import { cachedGPT, refreshGPT, recentManualFailure } from "./magpie"
 import { Widget } from "scripting"
 import { MetricBalanceCard } from "./cards"
 import {
@@ -55,7 +55,7 @@ async function main() {
     const resets = old?.plans.flatMap(p => [p.five?.reset, p.week?.reset]) || []
     const recent = old && Date.now() - old.fetched < FRESH_TTL_MS &&
       !resets.some(t => t && t > old.fetched && t <= Date.now())
-    const fresh = recent ? old : on ? await withDeadline(refreshGPT()) : null
+    const fresh = recentManualFailure(old) ? null : recent ? old : on ? await withDeadline(refreshGPT()) : null
     const data = fresh || old
     const status = !on ? '未配置' : !fresh ? (old ? '缓存' : '刷新失败') :
       fresh.plans.every(p => !p.five && !p.week) ? '暂无数据' : ''

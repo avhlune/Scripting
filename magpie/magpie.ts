@@ -908,7 +908,15 @@ export async function refreshMagpieRaccoonData(): Promise<MetricBalanceData | nu
 }
 
 const GPT_CACHE = 'mgp_gpt_v1'
+const GPT_FAILURE = 'mgp_gpt_manual_failure'
+export function recentManualFailure(old: Snapshot | null): boolean {
+  try {
+    const at = Number(Storage.get<number>(GPT_FAILURE, { shared: true }) || 0)
+    return at > (old?.fetched || 0) && Date.now() - at < 30000
+  } catch { return false }
+}
 export function resetGPT() {
+  Storage.remove(GPT_FAILURE, { shared: true })
   Storage.remove(GPT_CACHE, { shared: true })
   clearCachedCookie()
 }
@@ -916,26 +924,51 @@ export function cachedGPT(): Snapshot | null {
   try { return Storage.get<Snapshot>(GPT_CACHE, { shared: true }) || null }
   catch { return null }
 }
-export async function refreshGPT(): Promise<Snapshot | null> {
+async function requestGPT(manual: boolean): Promise<Snapshot | null> {
   const { endpoint, apiKey } = getMagpieSettings()
   if (!endpoint || !apiKey) return null
   const base = normalizeBase(endpoint)
+  const cookie = manual
+    ? getCachedCookie(base) || fallbackCookie(base, apiKey)
+    : await resolveSessionCookie(base, apiKey)
+  const res = await fetchWithTimeout(`${base}${QUOTAS_PATH}`, {
+    method: 'GET', headers: { Accept: 'application/json', Cookie: cookie },
+    allowInsecureRequest: base.startsWith('http://'),
+    handleRedirect: async () => null,
+  }, manual ? 3000 : 5000)
+  if (!res.ok) {
+    if ([301,302,303,307,308,401,403].includes(res.status)) clearCachedCookie()
+    return null
+  }
+  const rows = await res.json()
+  if (!Array.isArray(rows)) return null
+  const current = getMagpieSettings()
+  return current.endpoint === endpoint && current.apiKey === apiKey ? snapshot(rows) : null
+}
+
+let pendingTap: Promise<Snapshot | null> | undefined
+export function refreshGPT(manual = false): Promise<Snapshot | null> {
+  if (pendingTap) return pendingTap
+  if (!manual) return updateGPT(false)
+  pendingTap = updateGPT(true).finally(() => { pendingTap = undefined })
+  return pendingTap
+}
+async function updateGPT(manual: boolean): Promise<Snapshot | null> {
+  const started = Date.now()
+  let timer: any
+  const job = requestGPT(manual).catch(() => null)
+  // Only commit the winning result. A late response must not overwrite a newer tap.
+  const data = manual ? await Promise.race([job, new Promise<null>(resolve => {
+    timer = setTimeout(() => resolve(null), 3000)
+  })]) : await job
+  if (timer != null) clearTimeout(timer)
   try {
-    const cookie = await resolveSessionCookie(base, apiKey)
-    const res = await fetchWithTimeout(`${base}${QUOTAS_PATH}`, {
-      method: 'GET', headers: { Accept: 'application/json', Cookie: cookie },
-      allowInsecureRequest: base.startsWith('http://'),
-    }, 5000)
-    if (!res.ok) {
-      if ([301,302,303,307,308,401,403].includes(res.status)) clearCachedCookie()
-      return null
-    }
-    const rows = await res.json()
-    if (!Array.isArray(rows)) return null
-    const data = snapshot(rows)
-    const current = getMagpieSettings()
-    if (current.endpoint !== endpoint || current.apiKey !== apiKey) return null
-    try { Storage.set(GPT_CACHE, data, { shared: true }) } catch {}
-    return data
-  } catch { return null }
+    if (data) {
+      if ((cachedGPT()?.fetched || 0) > started) return cachedGPT()
+      Storage.set(GPT_CACHE, data, { shared: true })
+      Storage.remove(GPT_FAILURE, { shared: true })
+    } else if (manual) Storage.set(GPT_FAILURE, Date.now(), { shared: true })
+  } catch {}
+  if (manual) console.log('GPT manual refresh', data ? 'ok' : 'failed', Date.now() - started, 'ms')
+  return data
 }
