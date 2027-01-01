@@ -14,7 +14,7 @@ https://raw.githubusercontent.com/avhlune/Scripting/main/dist/magpie.scripting
 
 | 参数 | 看板 | 内容 |
 | :--- | :--- | :--- |
-| `gpt` | GPT | Plus 和 Team 的 5 小时及 7 天剩余比例，中号附各自的重置时间 |
+| `gpt` | GPT | Plus 和 Team 的 5 小时及 7 天剩余比例，小号和中号均附各自的重置时间 |
 | `magpie` | Magpie | 今日 Tokens、缓存命中率、请求数、成功率、费用 |
 | `workbuddy` | WorkBuddy | 剩余积分、今日消耗、已用、启用数 |
 | `raccoon` | 小浣熊 | 商汤小浣熊剩余积分、今日消耗、已用、启用数 |

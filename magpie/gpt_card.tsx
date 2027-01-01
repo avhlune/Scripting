@@ -13,7 +13,7 @@ function Meter({ limit, now, compact, five }: { limit: Limit | null; now: number
   const value = valid(limit, now)?.left
   const color = value == null ? T.dim : remainColor(value)
   const number = <Label text={value == null ? '—' : `${value}%`} size={compact ? 14 : 17} color={color} bold />
-  return <VStack spacing={3} frame={{maxWidth:'infinity'}}>
+  return <VStack spacing={compact ? 2 : 3} frame={{maxWidth:'infinity'}}>
     {compact ? number : <HStack spacing={3}>
       <Label text={five ? '5h' : '7d'} bold />
       {number}
@@ -21,12 +21,16 @@ function Meter({ limit, now, compact, five }: { limit: Limit | null; now: number
       <Label text={resetLabel(limit, !!five, now)} size={9} />
     </HStack>}
     <ProgressBar value={value ?? 0} height={compact ? 3 : 4} color={color} />
+    {compact ? <Label text={resetLabel(limit, !!five, now)} size={8.5} /> : null}
   </VStack>
 }
 function Row({ plan, now }: { plan: Plan; now: number }) {
   return <HStack spacing={6}>
-    <Label text={plan.name} width={30} size={11} bold color={T.text} />
-    <Meter compact limit={plan.five} now={now} />
+    <VStack spacing={5} frame={{width:30}}>
+      <Label text={plan.name} width={30} size={11} bold color={T.text} />
+      <Label text="重置" size={8.5} color={T.dim} />
+    </VStack>
+    <Meter compact five limit={plan.five} now={now} />
     <Meter compact limit={plan.week} now={now} />
   </HStack>
 }
@@ -48,7 +52,7 @@ export function GPTCard({ data, status, small }: { data: Snapshot | null; status
   const oldest = Math.min(...reads, data?.fetched ?? now)
   const stale = now - oldest > 3600000
   const hint = status || (stale ? '旧数据' : data ? formatTime(oldest) : '待更新')
-  return <VStack spacing={0} padding={small ? 11 : 13} widgetBackground={T.bg}>
+  return <VStack spacing={0} padding={small ? 10 : 13} widgetBackground={T.bg}>
     <HStack spacing={4} frame={{height:20}}>
       <BrandHeaderIcon svgCode={GPT_LOGO} size={small ? 15 : 17} />
       <Label text={small ? 'GPT 剩余' : 'GPT · 剩余额度'} size={small ? 12 : 14} color={T.text} bold />
