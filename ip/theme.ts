@@ -69,12 +69,9 @@ export function pad2(n: number): string {
 }
 
 export function formatTime(isoOrTimestamp: string | number): string {
-  const d =
-    typeof isoOrTimestamp === "number"
-      ? new Date(isoOrTimestamp)
-      : new Date(isoOrTimestamp)
+  const d = new Date(isoOrTimestamp)
   if (Number.isNaN(d.getTime())) return "--:--"
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
 }
 
 export function formatNumber(v: number): string {

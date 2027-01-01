@@ -158,9 +158,10 @@ function loadOfficialToday(): TodaySummary | undefined {
 function nonProxyPolicy(name: string): boolean {
   return isBuiltin(name) || /^(?:DIRECT|REJECT)(?:$|[- :])/i.test(name)
 }
-export async function readOfficialToday(): Promise<TodaySummary> {
-  const now = Date.now(), cached = loadOfficialToday()
-  if (cached && cached.day === usageDay(now) && now - Number(cached.at || 0) >= 0 && now - Number(cached.at || 0) < 60 * 1000) return cached
+export async function readOfficialToday(forceTraffic = false): Promise<TodaySummary> {
+  const now = Date.now()
+  const cached = forceTraffic ? undefined : loadOfficialToday()
+  if (cached && cached.day === usageDay(now) && now - cached.at >= 0 && now - cached.at < 60_000) return cached
   const s = getProxySettings()
   if (s.client !== 'surge' || !s.secret.trim()) throw Error('Surge 未连接')
   const base = normalizeEndpoint(s.endpoint, DEFAULT_ENDPOINT.surge)
@@ -250,11 +251,11 @@ async function getJsonPost(url:string,headers:Record<string,string>,timeoutMs:nu
 }
 
 export interface SpeedInfo { title:string; alert:string; level:'none'|'warn'|'danger'; peak:string; bars:number[] }
-export async function readPanel(page:PanelPage):Promise<SpeedInfo>{
+export async function readPanel(page: PanelPage, forceTraffic = false): Promise<SpeedInfo> {
  const s=getProxySettings();if(s.client!=='surge')return {title:s.client==='loon'?'Loon 基础模式':s.client==='clash'?'Stash 基础模式':'基础模式',alert:'',level:'none',peak:'',bars:[]}
  if(!s.secret.trim())return {title:'配置 Surge Key',alert:'',level:'none',peak:'',bars:[]}
  const base=normalizeEndpoint(s.endpoint,DEFAULT_ENDPOINT.surge),h={'X-Key':s.secret.trim()},p=getPanelSettings()
- if(page==='traffic'){await readOfficialToday();return {title:proxyToday(),alert:'',level:'none',peak:'',bars:[]}}
+ if(page==='traffic'){await readOfficialToday(forceTraffic);return {title:proxyToday(),alert:'',level:'none',peak:'',bars:[]}}
  if(page==='route'){
   const [a,b]=await Promise.all([mcpCall(s,'match_rule',{target:normHost(p.site1)}),mcpCall(s,'match_rule',{target:normHost(p.site2)})])
   const pa=shortPol(String(a?.policy||'未知')),pb=shortPol(String(b?.policy||'未知')),ea=p.expect1.trim(),eb=p.expect2.trim()
@@ -278,7 +279,7 @@ export async function readPanel(page:PanelPage):Promise<SpeedInfo>{
   const alert=out.mode!=='rule'?`Surge ${mode}模式`:ready<list.length?`资源未就绪 ${ready}/${list.length}`:''
   return {title:`资源 ${ready}/${list.length} · ${mode}`,alert,level:alert?(ready<list.length||out.mode!=='rule')?'warn':'none':'none',peak:'',bars:[]}
  }
- const summary=await readOfficialToday(),items=summary.rows.slice(0,2)
+ const summary=await readOfficialToday(forceTraffic),items=summary.rows.slice(0,2)
  return {title:items.length?items.map(r=>`${shortPol(r.name)} ${unit(r.bytes)}`).join(' · '):'今日代理暂无记录',alert:'',level:'none',peak:'',bars:[]}
 }
 function formatSpeed(n:number){return n<1024?n+'B/s':n<1048576?Math.round(n/1024)+'K/s':(n/1048576).toFixed(1)+'M/s'}
@@ -292,16 +293,17 @@ export function getPanelState():any{
   if(c&&c.data)return c.data
   return {page:'traffic',title:proxyToday(),alert:'',level:'none',peak:'',bars:[],checkedAt:'',stale:false}
 }
-export async function refreshPanelNow():Promise<any>{
+export async function refreshPanelNow(forceTraffic = false): Promise<any> {
   const page=currentPanelPage(), old=getPanelState()
   try {
-    const jobs:Promise<SpeedInfo>[]=[]
-    if(page!=='health')jobs.push(readPanel('health').catch(()=>null as any))
-    if(page!=='route')jobs.push(readPanel('route').catch(()=>null as any))
-    const extras=(await Promise.all(jobs)).filter(Boolean)
-    const main=await readPanel(page)
+    // 当前页无需等待另外两项完成，避免占用按钮的执行时间。
+    const checks: PanelPage[] = ['health', 'route']
+    const [main, results] = await Promise.all([
+      readPanel(page, forceTraffic),
+      Promise.all(checks.filter(k => k !== page).map(k => readPanel(k).catch(() => null))),
+    ])
+    const extras = results.filter((v): v is SpeedInfo => v !== null)
     // 严重度优先：danger 高于 warn，普通异常高于本页面提示。
-    const candidates=[...extras.map(x=>x.alert),main.alert].filter(Boolean)
     let alert='',level:'none'|'warn'|'danger'='none'
     for(const e of [...extras,main]){
       if(!e.alert)continue

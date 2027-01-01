@@ -12,7 +12,7 @@ export const NextPanelIntent = AppIntentManager.register({
 })
 
 
-/** 卡片右上角刷新：刷新 IP 和 VPS；机场订阅每日零点自动拉一次，不跟按钮走 */
+/** 手动刷新 IP、当前监控页和 VPS，机场仍按天自动更新。 */
 export const RefreshWidgetIntent = AppIntentManager.register({
   name: "RefreshIpWidget",
   protocol: AppIntentProtocol.AppIntent,
@@ -20,7 +20,7 @@ export const RefreshWidgetIntent = AppIntentManager.register({
     try {
       await Promise.all([
         refreshSubData(false,true).catch(()=>null),
-        refreshIpData().catch(() => null),
+        refreshIpData({ forceTraffic: true }).catch(() => null),
       ])
     } finally {
       Widget.reloadAll()

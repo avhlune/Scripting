@@ -3,7 +3,7 @@
 //   - 缓存双通道写入（Storage + App Group 文件），防止沙盒丢数据
 //   - 全并行探测 + 硬超时，确保小组件不超时
 // ============================================================
-import { refreshPanelNow, getPanelState } from './proxy'
+import { refreshPanelNow, getPanelState, usageDay } from './proxy'
 import { DEFAULT_IP_DATA, IpCardData } from "./types"
 import {
   fetchIpApi,
@@ -216,7 +216,7 @@ async function resolveEntrance(
 }
 
 /** 刷新 IP 检测数据：全并行探测 + 13s 总预算，确保小组件不超时 */
-export async function refreshIpData(): Promise<IpCardData> {
+export async function refreshIpData({ forceTraffic = false } = {}): Promise<IpCardData> {
   const prev = getIpData()
   // 整体刷新预算：各阶段超时按剩余预算收缩，总耗时控制在约 13.5s 内（小组件 30s 时限）
   const startedAt = Date.now()
@@ -226,14 +226,13 @@ export async function refreshIpData(): Promise<IpCardData> {
   try {
     // 阶段 1：真实落地(ip-api) + 属性(IPPure) + 国内直连(myip4) 三路并行
     // 直连探测仅用于后台分流/直连判定（detectVpnState），不再在卡片上展示
-    const panelPromise=refreshPanelNow().catch(() => getPanelState())
-    const [landing, ippure, direct, usageOK, panel] = await Promise.all([
+    const [landing, ippure, direct, panel] = await Promise.all([
       fetchIpApi("", 3800),
       fetchIppure(3800),
       fetchDirectInfo(prev.directIp).catch(() => null),
-      panelPromise.then(p=>!p?.stale),
-      panelPromise,
+      refreshPanelNow(forceTraffic).catch(() => ({ ...getPanelState(), stale: true })),
     ])
+    const usageOK = !panel?.stale
 
     const hasLanding = Boolean(landing && landing.ip)
     const hasIppure = Boolean(ippure && !ippure.error && ippure.ip)
