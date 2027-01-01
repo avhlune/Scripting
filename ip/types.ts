@@ -5,6 +5,7 @@ export interface SubCardData {
   vps?: boolean
   stale?: boolean
   pace?:'normal'|'fast'|'critical'
+  mixedReset?:boolean
   rev?: string
   ok: boolean
   name: string

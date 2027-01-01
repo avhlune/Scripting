@@ -25,7 +25,7 @@ import {
   getPanelSettings, savePanelSettings, PAGES, PanelPage,
 } from "./proxy"
 import {
-  getSubSettings, SubSettings, isTrafficBarEnabled, setTrafficBarEnabled,
+  getSubSettings, SubSettings, isTrafficBarEnabled, setTrafficBarEnabled, connectPanel, clearVpsCredentials,
   saveSubSettings,
   hasSubConfigured,
   hasDualSubConfigured,
@@ -44,7 +44,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.3.0-beta.13"
+const APP_VERSION = "1.3.0-beta.14"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const gAlert = (m: string) => Dialog.alert(m)
@@ -245,28 +245,47 @@ function IpConfigView() {
 function subSummary(d: SubCardData | null) {
   if (!d?.ok) return d?.vps ? 'VPS 未读到限额或用量，请检查公开面板和节点 UUID。' : '未读到订阅流量，请检查链接与订阅响应头。'
   const gib=(n:number)=>(n/1024**3).toFixed(2)
-  return `${d.name}${d.stale?' · 缓存或旧采样':''}\n剩余 ${gib(d.remainBytes)} / ${gib(d.totalBytes)} GiB\n已用 ${gib(d.usedBytes)} GiB · ${d.pct.toFixed(1)}%\n${d.vps?'':(d.nextResetText?`下次重置 ${d.nextResetText} · `:'')+(d.resetLabel||'重置未知')+(d.expireText?`\n套餐到期 ${d.expireText}`:'')+'\n'}${new Date(d.updatedAt).toLocaleString()}`
+  return `${d.name}${d.stale?' · 缓存或旧采样':''}\n剩余 ${gib(d.remainBytes)} / ${gib(d.totalBytes)} GiB\n已用 ${gib(d.usedBytes)} GiB · ${d.pct.toFixed(1)}%${d.mixedReset?'（各设备重置日不同）':''}\n${d.vps?'':(d.nextResetText?`下次重置 ${d.nextResetText} · `:'')+(d.resetLabel||'重置未知')+(d.expireText?`\n套餐到期 ${d.expireText}`:'')+'\n'}${new Date(d.updatedAt).toLocaleString()}`
 }
 function SourceFields({row,s,set}:{row:number,s:SubSettings,set:(s:SubSettings)=>void}){
   const change=(p:Partial<SubSettings>)=>set({...s,...p})
-  const option=(mode:SubSettings['mode'],title:string)=>(
-    <Button title={title} controlSize="small" buttonStyle={s.mode===mode?'borderedProminent':'bordered'} action={()=>change({mode})}/>
-  )
+  const [options,setOptions]=useState<Array<{uuid:string;name:string}>>([])
+  const [loading,busyNodes]=useState(false)
+  const [twoFa,setTwoFa]=useState('')
+  const slot=row===2?2:1
+  const loginAndLoad=async()=>{
+    if(loading)return;busyNodes(true)
+    try{
+      const list=await connectPanel(slot as 1|2,{...s,twoFa})
+      setOptions(list.map((n:any)=>({uuid:String(n.uuid||''),name:String(n.name||'VPS')})))
+      await gAlert(`登录成功，读取到 ${list.length} 台设备。`)
+    }catch(e:any){await gAlert(e?.message||'登录或读取失败')}
+    finally{busyNodes(false);setTwoFa('')}
+  }
+  const toggleMany=(id:string)=>{const low=id.toLowerCase(),list=s.uuids.map(x=>x.toLowerCase());change({uuids:list.includes(low)?s.uuids.filter(x=>x.toLowerCase()!==low):[...s.uuids,id]})}
   return <Section header={<Text>{`第 ${row} 行 · ${s.vps?'VPS':'机场'}`}</Text>}
-    footer={<Text>{s.vps?'读取 Lite-Plus 公开节点和最新网络采样。切换到机场仍保留 VPS 设置。':'留空隐藏。自动识别只读取明确的重置字段。跟随到期日为推算。每月按北京时间零点计算，短月取月末。'}</Text>}>
+    footer={<Text>{s.vps?'登录后从设备列表勾选。密码与登录 Cookie 分开存放于本机 Keychain，不写入源码。会话到期会自动续期或重登。':'留空隐藏。自动识别只读取明确的重置字段。'}</Text>}>
     <Toggle title="使用 VPS 流量" value={s.vps} onChanged={v=>change({vps:v})} />
     {s.vps ? <VStack spacing={8} alignment="leading">
-      <TextField title="名称" value={s.vpsName} prompt="自动读取" onChanged={v=>change({vpsName:v})} />
-      <TextField title="面板" value={s.panel} prompt="https://…" onChanged={v=>change({panel:v})} />
-      <TextField title="节点 UUID" value={s.uuid} onChanged={v=>change({uuid:v})} />
-      <Button title="清空 VPS 配置" buttonStyle="bordered" action={()=>change({panel:'',uuid:'',vpsName:'',vps:false})} />
+      <TextField title="显示名称" value={s.vpsName} prompt="自动读取或显示汇总" onChanged={v=>change({vpsName:v})} />
+      <TextField title="面板地址" value={s.panel} prompt="https://你的 Lite-Plus 面板" onChanged={v=>change({panel:v})} />
+      <TextField title="用户名" value={s.username} prompt="面板登录用户名" onChanged={v=>change({username:v})} />
+      <SecureField title="密码" value={s.password} prompt={s.password?'已保存在本机':'面板登录密码'} onChanged={v=>change({password:v})} />
+      <SecureField title="2FA 验证码（可选）" value={twoFa} prompt="开启 2FA 时登录时填写" onChanged={setTwoFa} />
+      <Button title={loading?'登录中…':'登录并读取 VPS'} buttonStyle="borderedProminent" action={loginAndLoad}/>
+      <Text font="caption">设备范围</Text>
+      <HStack spacing={5}><Button title="单台" buttonStyle={s.vpsMode==='single'?'borderedProminent':'bordered'} controlSize="mini" action={()=>change({vpsMode:'single'})}/><Button title="多台汇总" buttonStyle={s.vpsMode==='multiple'?'borderedProminent':'bordered'} controlSize="mini" action={()=>change({vpsMode:'multiple'})}/><Button title="整面板" buttonStyle={s.vpsMode==='all'?'borderedProminent':'bordered'} controlSize="mini" action={()=>change({vpsMode:'all'})}/></HStack>
+      {options.length ? (
+        s.vpsMode==='all' ? <Text font="caption">已加载 {options.length} 台，保存后自动汇总全部设备</Text> : (
+          s.vpsMode==='single' ? <VStack alignment="leading" spacing={3}>{options.map(o=><Button key={o.uuid} title={(s.uuid.toLowerCase()===o.uuid.toLowerCase()?'✓ ':'')+o.name} buttonStyle={s.uuid.toLowerCase()===o.uuid.toLowerCase()?'borderedProminent':'bordered'} controlSize="small" action={()=>change({uuid:o.uuid})}/>)}</VStack>
+          : <VStack alignment="leading" spacing={3}>{options.map(o=>{const on=s.uuids.map(x=>x.toLowerCase()).includes(o.uuid.toLowerCase());return <Toggle key={o.uuid} title={o.name} value={on} onChanged={()=>toggleMany(o.uuid)}/>})}<Button title="清空勾选" controlSize="mini" action={()=>change({uuids:[]})}/></VStack>
+        )
+      ) : <Text font="caption">{s.vpsMode==='all'?'登录后自动汇总全部设备':'请先点击「登录并读取 VPS」，再按名称选择设备'}</Text>}
+      {s.vpsMode==='all'&&options.length===0 ? null : null}
+      <Button title="清除本机保存的密码" controlSize="small" action={()=>{clearVpsCredentials(slot as 1|2);change({password:'',username:''})}}/>
     </VStack> : <VStack spacing={8} alignment="leading">
       <SecureField title="订阅 URL" value={s.url} prompt="留空隐藏" onChanged={v=>change({url:v})} />
       <TextField title="名称" value={s.name} prompt="自动读取" onChanged={v=>change({name:v})} />
-      <Text font="caption">流量重置方式</Text>
-      <HStack spacing={6}>{option('auto','自动识别')}{option('expire','跟随到期日')}</HStack>
-      <HStack spacing={6}>{option('fixed','每月固定日期')}{option('none','不重置')}</HStack>
-      {s.mode==='fixed'? <TextField title="每月几号" value={s.fixedDay} prompt="1 至 31" onChanged={v=>change({fixedDay:v.trim()})}/> : null}
     </VStack>}
   </Section>
 }
@@ -283,7 +302,10 @@ function SubConfigView(){
         await gAlert(`第 ${i+1} 行的重置日请填写 1 至 31 的整数`);return
       }
     }
-    for(const s of [a,b])if(s.vps&&(!/^https:\/\/[^\s?#@]+$/i.test(s.panel.trim())||!s.uuid.trim())){await gAlert('请填写 HTTPS 面板根地址和节点 UUID');return}
+    if(showBar)for(const s of [a,b])if(s.vps){
+      const singleBad=s.vpsMode==='single'&&!s.uuid.trim(),multiBad=s.vpsMode==='multiple'&&!s.uuids.length
+      if(!/^https:\/\/[^\s?#@]+$/i.test(s.panel.trim())||singleBad||multiBad){await gAlert('请检查面板地址，并登录后在设备列表中选择设备');return}
+    }
     busy(true)
     try{
       saveSubSettings({...a,url:a.url.trim(),name:a.name.trim()},1);saveSubSettings({...b,url:b.url.trim(),name:b.name.trim()},2)
@@ -340,31 +362,22 @@ function GuideView() {
   )
   return (
     <NavigationStack>
-      <List
-        navigationTitle="使用说明"
-        navigationBarTitleDisplayMode="inline"
-        toolbar={{ confirmationAction: <Button title="完成" action={dismiss} /> }}
-      >
-        <Section header={<Text>添加到桌面</Text>}>
-          <Q q="1. 添加小组件" a="长按桌面空白处 → 左上角「+」→ 搜索 Scripting → 选小号或中号（推荐中号）。" />
-          <Q q="2. 选择脚本" a="长按小组件 → 编辑小组件 → Script 选 IP。参数不用填。" />
-          <Q q="3. 完成" a="回到桌面即可显示。右上角圆形按钮可手动刷新。" />
+      <List navigationTitle="使用说明" navigationBarTitleDisplayMode="inline" toolbar={{ confirmationAction: <Button title="完成" action={dismiss} /> }}>
+        <Section header={<Text>它能做什么</Text>} footer={<Text>看中号或大号小组件；小号只显示节点、落地和右上角信息。</Text>}>
+          <Text font={12.5} foregroundStyle={C_SUB}>查看代理节点与延迟、真实落地地区，以及两行可自由组合的机场或 VPS 流量。三步：配置代理软件 → 配置流量来源 → 桌面添加 Scripting 小组件并选择 IP。</Text>
         </Section>
-        <Section header={<Text>卡片内容</Text>}>
-          <Q q="小号" a="节点名、落地 IP、中文归属地、运营商、家宽/机房与原生/广播、更新时间。" />
-          <Q q="中号" a="左栏代理入口（入口 IP、国旗归属地、运营商），右栏代理落地（直连时显示当前出口）；配置流量来源后底栏显示剩余流量与重置天数（最多两条，两条时显示两行）。" />
+        <Section header={<Text>客户端支持一览</Text>}>
+          <Q q="Surge · 全部可用" a="节点、入口、延迟、落地与两行流量；右上角点击轮换五项：今日代理、自定义分流、60 秒下载曲线、Surge 状态、节点用量排行。分流偏离、非规则模式、资源未就绪或出口变化会优先提醒。" />
+          <Q q="Loon · 基础卡片与流量" a="可显示节点、模式、连接数与运行时长；入口需配置映射。底部机场和 VPS 流量通用。右上角五项监控目前为 Surge 专属，Loon 下显示基础模式且不能点击轮换。" />
+          <Q q="Stash / Clash · 基础卡片与流量" a="按控制器返回显示节点、服务器入口和延迟，支持落地信息及底部机场和 VPS 流量。右上角五项监控目前为 Surge 专属，Stash 下显示基础模式且不能点击轮换。" />
         </Section>
-        <Section header={<Text>哪些要配置</Text>}>
-          <Q q="不配也能用" a="落地 IP、归属地、运营商都自动获取；左栏「代理入口」需对接代理软件后才能显示。" />
-          <Q q="代理软件对接（可选）" a="用来显示节点名和代理入口（入口 IP、归属地、运营商）。支持 Surge、Stash / Clash(Mihomo)、Loon MCP（入口需手填映射）；Shadowrocket、圈X、Egern 等没有对外接口，无法读取节点名。" />
-          <Q q="流量来源" a="每行可选机场或 Lite-Plus。开启 VPS 需自行填写面板地址和节点 UUID。进度与百分比均指剩余量，G 按 GiB 换算。VPS 采用公开探针的数据，机场重置日按到期日推算。" />
-          <Q q="异常提醒" a="分流偏离预期、非规则模式、资源未就绪或出口 IP 变化时会覆盖右上角显示，恢复后回到原页面。" />
-          <Q q="今日代理流量" a="Surge 汇总本机所有代理节点，↑ 上传、↓ 下载。北京时间每日首次采样起算，排除直连，扣除测速合计后按比例估算上下行。跨日及重启可能漏计。切换出口时优先提示变化。" />
+        <Section header={<Text>底部两行怎么配</Text>}>
+          <Q q="机场" a="支持带 subscription-userinfo 响应头的订阅。可设自动识别、跟随到期日、每月固定日期或不重置；链接本身不含流量头时无法读取剩余流量。" />
+          <Q q="VPS（仅 Lite-Plus）" a="填面板地址和账号密码，点「登录并读取 VPS」，在设备名称列表选择单台、多台汇总或整面板。不同重置规则汇总时「首重」表示最近一个重置日。不消耗部分样本拼凑数据。" />
+          <Q q="不想显示流量" a="在流量来源顶部关闭「显示底部流量」，两行全部隐藏并暂停请求，原配置保留。底部平时为绿色，预计消耗过快才变橙或红。" />
         </Section>
-        <Section header={<Text>常见问题</Text>} footer={<Text>{`IP v${APP_VERSION} · 密钥与订阅链接只存本机 Keychain`}</Text>}>
-          <Q q="入口显示的是域名？" a="Stash 返回的是节点服务器地址，可能是域名，会自动解析成 IP 并查归属地（解析失败时直接显示域名）；Surge 返回实际连接的入口 IP。入口归属地按入口缓存 30 分钟。" />
-          <Q q="左栏为什么是灰色提示？" a="未对接代理软件显示「未配置代理 API」；判定为直连显示「当前直连」；已走代理但软件没返回入口时显示「未获取到入口」。" />
-          <Q q="多久刷新一次？" a="系统约每 30 分钟刷新一次，5 分钟内复用缓存；单次最多等 7 秒，超时显示上次结果。" />
+        <Section header={<Text>数据与隐私</Text>}>
+          <Q q="密码、Cookie 与统计口径" a="VPS 密码和登录 Cookie 只存本机 Keychain，不写进安装包或普通缓存。VPS 流量来自探针，与商家账单可能略有差异；今日代理为 Surge 采样估算，跨零点或重启可能漏计。" />
         </Section>
       </List>
     </NavigationStack>
@@ -413,15 +426,16 @@ export default function ConfigView() {
           ),
         }}
       >
-        <Section header={<Text>快速上手</Text>}>
-          <Text font={12.5} foregroundStyle={C_SUB}>
-            桌面添加 Scripting 小组件 → 编辑小组件 → Script 选 IP，不用填参数。以下配置都是可选的。
-          </Text>
-          <LinkRow icon="book.fill" title="查看完整使用说明" action={() => Navigation.present(<GuideView />)} />
+        <Section header={<Text>这是什么</Text>} footer={<Text>三步：① 配代理软件 → ② 配流量来源 → ③ 桌面添加 Scripting 小组件（建议中号）并选择 IP。不需要在桌面小组件里填写参数。</Text>}>
+          <Text font={13} fontWeight="semibold" foregroundStyle={C_TITLE}>代理节点与延迟 · 落地信息 · 两行机场/VPS流量</Text>
+          <Text font={12} foregroundStyle={C_SUB}>Surge：全部功能可用（含右上角五项轮换）。</Text>
+          <Text font={12} foregroundStyle={C_SUB}>Loon / Stash：基础卡片和两行流量可用；右上角五项为 Surge 专属。</Text>
+          <Text font={12} foregroundStyle={C_SUB}>当前客户端：{proxyOn ? CLIENT_LABEL[proxy.client] : '未对接（仅落地与流量）'}</Text>
+          <LinkRow icon="book.fill" title="客户端对照与简明说明" action={() => Navigation.present(<GuideView />)} />
         </Section>
 
         <Section header={<Text>配置</Text>} footer={<Text>绿点已启用，黄点未配置（可选）。</Text>}>
-          <StatusRow on={true} title="右上角信息" sub="点击切换 5 种监控 · 异常优先提醒" button="设置" action={async()=>{await Navigation.present(<TopInfoConfigView/>);reload()}}/>
+          <StatusRow on={true} title="右上角信息（仅 Surge）" sub="5 项轮换与异常提醒 · 非 Surge 显示基础模式" button="设置" action={async()=>{await Navigation.present(<TopInfoConfigView/>);reload()}}/>
           <StatusRow
             on={proxyOn}
             title="代理软件对接"

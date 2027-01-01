@@ -164,7 +164,7 @@ function subRightText(sub: SubCardData): string {
   }
   if (sub.stale) return "缓存"
   return sub.daysToReset > 0
-    ? `${sub.daysToReset}天重置`
+    ? (sub.mixedReset ? `${sub.daysToReset}天首重` : `${sub.daysToReset}天重置`)
     : sub.expireText
       ? `到期 ${sub.expireText.slice(5)}`
       : sub.totalBytes > 0
@@ -233,6 +233,7 @@ function SubCompactRow({ sub }: { sub: SubCardData }) {
 }
 
 function PanelBadge({ panel, small, fallback }: { panel:any; small:boolean; fallback:string }) {
+  if(getProxySettings().client!=='surge')return <Text font={10} fontWeight="semibold" foregroundStyle={THEME.accent} lineLimit={1} minScaleFactor={0.65}>{getProxySettings().client==='loon'?'Loon 基础模式':getProxySettings().client==='clash'?'Stash 基础模式':'基础模式'}</Text>
   const alert = !!panel?.alert && !panel?.stale
   const color = alert ? (panel.level === 'danger' ? THEME.red : THEME.orange) : panel?.stale ? THEME.dim : THEME.accent
   const text = panel?.stale ? `缓存 ${String(panel?.title || fallback).replace(/^今日代理 /,'')}` : (panel?.alert || panel?.title || fallback)

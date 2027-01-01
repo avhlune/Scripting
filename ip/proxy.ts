@@ -230,7 +230,7 @@ export function nextPanelPage(){
  for(let i=0;i<PAGES.length&&!s.enabled[PAGES[s.page]];i++)s.page=(s.page+1)%PAGES.length
  s.page=savePanelSettings(s).page;return s.page
 }
-export function currentPanelPage():PanelPage{const s=getPanelSettings();return s.enabled[PAGES[s.page]]?PAGES[s.page]:'traffic'}
+export function currentPanelPage():PanelPage{if(getProxySettings().client!=='surge')return 'traffic';const s=getPanelSettings();return s.enabled[PAGES[s.page]]?PAGES[s.page]:'traffic'}
 
 async function mcpCall(s:{endpoint:string;secret:string},name:string,args:any){
  const base=normalizeEndpoint(s.endpoint,DEFAULT_ENDPOINT.surge)
@@ -251,7 +251,8 @@ async function getJsonPost(url:string,headers:Record<string,string>,timeoutMs:nu
 
 export interface SpeedInfo { title:string; alert:string; level:'none'|'warn'|'danger'; peak:string; bars:number[] }
 export async function readPanel(page:PanelPage):Promise<SpeedInfo>{
- const s=getProxySettings();if(s.client!=='surge'||!s.secret.trim())return {title:page==='traffic'?'':'配置 Surge',alert:'',level:'none',peak:'',bars:[]}
+ const s=getProxySettings();if(s.client!=='surge')return {title:s.client==='loon'?'Loon 基础模式':s.client==='clash'?'Stash 基础模式':'基础模式',alert:'',level:'none',peak:'',bars:[]}
+ if(!s.secret.trim())return {title:'配置 Surge Key',alert:'',level:'none',peak:'',bars:[]}
  const base=normalizeEndpoint(s.endpoint,DEFAULT_ENDPOINT.surge),h={'X-Key':s.secret.trim()},p=getPanelSettings()
  if(page==='traffic')return {title:proxyToday(),alert:'',level:'none',peak:'',bars:[]}
  if(page==='route'){
@@ -286,6 +287,7 @@ function formatSpeed(n:number){return n<1024?n+'B/s':n<1048576?Math.round(n/1024
 const PANEL_CACHE='{{SECRET_af7ozrno}}'
 function readPanelCache():any{try{return Storage.get(PANEL_CACHE,{shared:true})||null}catch{return null}}
 export function getPanelState():any{
+  if(getProxySettings().client!=='surge')return {page:'traffic',title:getProxySettings().client==='loon'?'Loon 基础模式':getProxySettings().client==='clash'?'Stash 基础模式':'基础模式',alert:'',level:'none',peak:'',bars:[],checkedAt:'',stale:false}
   const c=readPanelCache()
   if(c&&c.data)return c.data
   return {page:'traffic',title:proxyToday(),alert:'',level:'none',peak:'',bars:[],checkedAt:'',stale:false}
