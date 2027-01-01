@@ -1,13 +1,13 @@
 import { AppIntentManager, AppIntentProtocol, Widget } from "scripting"
 import { refreshSubData } from "./sub"
 import { refreshIpData } from "./ipcard"
-import { nextPanelPage, refreshPanelNow, sampleUsage } from "./proxy"
+import { nextPanelPage, refreshPanelNow } from "./proxy"
 
 export const NextPanelIntent = AppIntentManager.register({
   name: "NextIpPanelV2",
   protocol: AppIntentProtocol.AppIntent,
   perform: async () => {
-    try { nextPanelPage(); await sampleUsage().catch(()=>false); await refreshPanelNow() } finally { Widget.reloadAll() }
+    try { nextPanelPage(); await refreshPanelNow() } finally { Widget.reloadAll() }
   },
 })
 

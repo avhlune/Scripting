@@ -1,4 +1,4 @@
-import { usageDay } from "./proxy"
+import { usageDay, getPanelState } from "./proxy"
 import { Widget } from "scripting"
 import { IpCard } from "./cards"
 import { getIpData, refreshIpData } from "./ipcard"
@@ -32,6 +32,8 @@ function nextTimeline() {
   return { policy: "after" as const, date: new Date(Date.now() + REFRESH_INTERVAL_MINUTES * 60 * 1000) }
 }
 
+function withLatestPanel(d:any) { return { ...d, panel: getPanelState() } }
+
 function currentFamily(): string {
   return (Widget as any).family || "systemSmall"
 }
@@ -40,7 +42,7 @@ function currentFamily(): string {
 export function getWidgetView(familyOverride?: string) {
   const family = familyOverride || currentFamily()
   const pair = hasSubConfigured() ? getSubData() : null
-  return <IpCard data={getIpData()} sub={pair?.primary || null} sub2={pair?.secondary || null} family={family} />
+  return <IpCard data={withLatestPanel(getIpData())} sub={pair?.primary || null} sub2={pair?.secondary || null} family={family} />
 }
 
 async function main() {
@@ -58,7 +60,7 @@ async function main() {
 
     if (!needIp && !needSub) {
       Widget.present(
-        <IpCard data={cachedIp} sub={cachedSub?.primary || null} sub2={cachedSub?.secondary || null} family={family} />,
+        <IpCard data={withLatestPanel(cachedIp)} sub={cachedSub?.primary || null} sub2={cachedSub?.secondary || null} family={family} />,
         nextTimeline(),
       )
       presented = true
@@ -77,7 +79,7 @@ async function main() {
       n || (c && needSub && !fresh ? {...c,stale:true} : c||null)
     const sub = subOn ? pick(fresh?.primary, cachedSub?.primary) : null
     const sub2 = subOn ? pick(fresh?.secondary, cachedSub?.secondary) : null
-    Widget.present(<IpCard data={ip} sub={sub} sub2={sub2} family={family} />, nextTimeline())
+    Widget.present(<IpCard data={withLatestPanel(ip)} sub={sub} sub2={sub2} family={family} />, nextTimeline())
     presented = true
   } catch (e) {
     console.log("ip widget error:", e)
