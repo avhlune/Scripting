@@ -370,6 +370,7 @@ export function IpCard({
         : "未获取到入口"
 
     const hasSubBar = Boolean(sub)
+    const roomy = !hasSubBar
     // 两条订阅且第二条可用：底栏两行，分隔带整体上移
     const dualSub = Boolean(sub && sub2)
     const subPct = sub ? Math.round(sub.pct * 10) / 10 : 0
@@ -377,18 +378,22 @@ export function IpCard({
     const subRemain = sub ? subRemainText(sub) : ''
     const subRight = sub ? subRightText(sub) : ''
 
-    const compact = !hasSubBar && widgetFamily === 'systemMedium'
-    const sameIp = data.ok && !!entranceRaw && /^[0-9a-f:.]+$/i.test(data.ip) && /[.:]/.test(data.ip)
-      && entranceRaw.trim().toLowerCase() === data.ip.trim().toLowerCase()
-    const header = (
-      <HStack spacing={6} alignment="center" frame={{ height: 20 }}>
+    return (
+      <VStack
+        alignment="leading"
+        spacing={0}
+        padding={{ top: 10, bottom: 9, leading: 14, trailing: 14 }}
+        widgetBackground={THEME.bg}
+      >
+        {/* 顶栏：策略名 + 刷新 */}
+        <HStack spacing={6} alignment="center" frame={{ height: 20 }}>
           <Image
             systemName={data.policyName ? "shield.lefthalf.filled" : "globe"}
             font={{ name: "system", size: 12 }}
             foregroundStyle={vpnColor}
           />
           <Text
-            font={11.5}
+            font={roomy ? 13 : 11.5}
             fontWeight="bold"
             foregroundStyle={THEME.text}
             lineLimit={1}
@@ -400,35 +405,25 @@ export function IpCard({
           <PanelBadge panel={old ? { ...data.panel, stale:true } : data.change && data.panel ? { ...data.panel, alert:data.change, level:'warn', title:data.panel.title } : data.panel} small={false} fallback={badge} />
           <RefreshButton serviceId="ip" />
         </HStack>
-    )
-    const merged = compact && sameIp
-    const content = merged ? (
-      <VStack alignment="leading" spacing={5} frame={{ maxWidth:'infinity', alignment:'leading' }}>
-        <Text font={data.ip.includes(':') ? 21 : 31} fontWeight="bold" foregroundStyle={THEME.text} monospacedDigit lineLimit={1} minScaleFactor={0.45}>
-          {fmtIp(data.ip)}
-        </Text>
-        <HStack spacing={7} alignment="center">
-          <Text font={12.5} fontWeight="semibold" foregroundStyle={THEME.text} lineLimit={1} minScaleFactor={0.65}>{[flag,place].filter(Boolean).join('  ') || '地区未知'}</Text>
-          {lineType !== '--' ? <TagText text={lineType} fg={lineColor} font={10.5}/> : null}
-          {originTag !== '--' ? <TagText text={originTag} fg={originColor} font={10.5}/> : null}
-        </HStack>
-      </VStack>
-    ) : (
-      <HStack spacing={12} alignment="center" frame={{ maxWidth: "infinity" }}>
+
+        <Spacer minLength={dualSub ? 3 : 5} />
+
+        {/* 主体双栏（左右严格 4 行等字号等高度对称） */}
+        <HStack spacing={12} alignment="center" frame={{ maxWidth: "infinity" }}>
           {/* 左栏：代理入口（标题 + 入口 IP + 国旗归属地 + 运营商 ASN），与右栏 4 行对称 */}
           <VStack
             alignment="leading"
-            spacing={compact ? 5 : 3}
+            spacing={roomy ? 4 : 3}
             frame={{ maxWidth: "infinity", alignment: "leading" }}
           >
             <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity", height: 15 }}>
-              <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
+              <Text font={roomy ? 10.5 : 9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
                 {showLoon ? "Loon 连接" : "代理入口"}
               </Text>
               <Spacer minLength={0} />
             </HStack>
             <Text
-              font={showLoon ? 14.5 : markIP ? 18 : entranceIsDomain ? 12 : 14.5}
+              font={roomy ? (entranceIsDomain ? 14 : 17) : showLoon ? 14.5 : markIP ? 18 : entranceIsDomain ? 12 : 14.5}
               fontWeight="bold"
               monospacedDigit
               foregroundStyle={showLoon || entranceRaw ? THEME.text : THEME.dim}
@@ -438,9 +433,9 @@ export function IpCard({
               {showLoon ? (l ? duration : "暂未连接") : entranceRaw ? fmtIp(entranceRaw) : "--"}
             </Text>
             <HStack spacing={4} alignment="center">
-              {entranceRaw ? <Text font={10.5}>{entranceFlag}</Text> : null}
+              {entranceRaw ? <Text font={roomy ? 12 : 10.5}>{entranceFlag}</Text> : null}
               <Text
-                font={10.5}
+                font={roomy ? 12 : 10.5}
                 fontWeight="semibold"
                 foregroundStyle={showLoon || (entranceRaw && data.entrancePlace) ? THEME.text : THEME.dim}
                 lineLimit={1}
@@ -450,12 +445,12 @@ export function IpCard({
               </Text>
             </HStack>
             {showLoon ? (
-              <Text font={9.5} foregroundStyle={THEME.muted} lineLimit={1} minScaleFactor={0.58}>
+              <Text font={roomy ? 10.5 : 9.5} foregroundStyle={THEME.muted} lineLimit={1} minScaleFactor={0.58}>
                 {l ? `代理 ${l.proxy}  ·  直连 ${l.direct}` : "点右上角刷新"}
               </Text>
             ) : entranceRaw ? (
               <Text
-                font={9.5}
+                font={roomy ? 10.5 : 9.5}
                 foregroundStyle={THEME.muted}
                 lineLimit={1}
                 minScaleFactor={0.58}
@@ -464,7 +459,7 @@ export function IpCard({
               </Text>
             ) : data.ippureMismatchIp ? (
               <Text
-                font={9.5}
+                font={roomy ? 10.5 : 9.5}
                 foregroundStyle={THEME.muted}
                 monospacedDigit
                 lineLimit={1}
@@ -474,7 +469,7 @@ export function IpCard({
               </Text>
             ) : (
               <Text
-                font={9.5}
+                font={roomy ? 10.5 : 9.5}
                 foregroundStyle={THEME.muted}
                 lineLimit={1}
                 minScaleFactor={0.58}
@@ -488,29 +483,29 @@ export function IpCard({
           <RoundedRectangle
             fill={THEME.border}
             cornerRadius={0.5}
-            frame={{ width: 1, height: 62 }}
+            frame={{ width: 1, height: roomy ? 76 : 62 }}
           />
 
           {/* 右栏：代理落地（直连时为当前出口） + 胶囊标签 + IP + 地区 + 运营商(ASN) */}
           <VStack
             alignment="leading"
-            spacing={compact ? 5 : 3}
+            spacing={roomy ? 4 : 3}
             frame={{ maxWidth: "infinity", alignment: "leading" }}
           >
             <HStack spacing={6} alignment="center" frame={{ maxWidth: "infinity", height: 15 }}>
-              <Text font={9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
+              <Text font={roomy ? 10.5 : 9} fontWeight="medium" foregroundStyle={THEME.dim} lineLimit={1}>
                 {data.vpnOn ? "代理落地" : "当前出口"}
               </Text>
               <Spacer minLength={2} />
               {lineType && lineType !== "--" ? (
-                <TagText text={lineType} fg={lineColor} font={9.5} />
+                <TagText text={lineType} fg={lineColor} font={roomy ? 10.5 : 9.5} />
               ) : null}
               {originTag && originTag !== "--" ? (
-                <TagText text={originTag} fg={originColor} font={9.5} />
+                <TagText text={originTag} fg={originColor} font={roomy ? 10.5 : 9.5} />
               ) : null}
             </HStack>
             <Text
-              font={markIP ? 18 : 14.5}
+              font={roomy ? 17 : markIP ? 18 : 14.5}
               fontWeight="bold"
               monospacedDigit
               foregroundStyle={THEME.text}
@@ -520,9 +515,9 @@ export function IpCard({
               {fmtIp(data.ip)}
             </Text>
             <HStack spacing={4} alignment="center">
-              <Text font={10.5}>{flag || "📍"}</Text>
+              <Text font={roomy ? 12 : 10.5}>{flag || "📍"}</Text>
               <Text
-                font={10.5}
+                font={roomy ? 12 : 10.5}
                 fontWeight="semibold"
                 foregroundStyle={THEME.text}
                 lineLimit={1}
@@ -532,7 +527,7 @@ export function IpCard({
               </Text>
             </HStack>
             <Text
-              font={9.5}
+              font={roomy ? 10.5 : 9.5}
               foregroundStyle={THEME.muted}
               lineLimit={1}
               minScaleFactor={0.58}
@@ -541,32 +536,7 @@ export function IpCard({
             </Text>
           </VStack>
         </HStack>
-    )
-    if(compact)return (
-      <VStack alignment="leading" spacing={0} padding={{top:12,bottom:12,leading:15,trailing:15}} widgetBackground="rgba(12,19,37,0.46)">
-        {header}
-        <Spacer minLength={4}/>
-        {content}
-        <Spacer minLength={4}/>
-        <HStack spacing={5} alignment="center" frame={{maxWidth:'infinity'}}>
-          {merged ? <Text font={10.5} foregroundStyle={THEME.muted} lineLimit={1} minScaleFactor={0.6}>{orgAsn || formatOrgAsn(data.entranceIsp,data.entranceAsn)}</Text> : null}
-          <Spacer minLength={3}/>
-          <Image systemName="clock" font={9} foregroundStyle={THEME.dim}/>
-          <Text font={9.5} foregroundStyle={old ? THEME.orange : THEME.muted} monospacedDigit lineLimit={1}>{refreshTime}</Text>
-        </HStack>
-      </VStack>
-    )
-    return (
-      <VStack
-        alignment="leading"
-        spacing={0}
-        padding={{ top: 10, bottom: 9, leading: 14, trailing: 14 }}
-        widgetBackground={THEME.bg}
-      >
-        {/* 顶栏：策略名 + 刷新 */}
-        {header}
-        <Spacer minLength={dualSub ? 3 : 5} />
-        {content}
+
         <Spacer minLength={dualSub ? 1 : 4} />
 
         {/* 分隔带：中间竖线与机场订阅正中展示更新时间 */}
@@ -598,7 +568,7 @@ export function IpCard({
           />
         </HStack>
 
-        {/* 底栏：已配机场则展示集成流量条，未配则展示数据来源 */}
+        {/* 底栏：已配机场则展示集成流量条，未配置时不占位 */}
         {dualSub && sub && sub2 ? (
           <VStack
             alignment="leading"
@@ -662,22 +632,7 @@ export function IpCard({
               </Text>
             ) : null}
           </HStack>
-        ) : (
-          <HStack
-            spacing={5}
-            alignment="center"
-            padding={{ top: 3 }}
-            frame={{ maxWidth: "infinity" }}
-          >
-            <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1} minScaleFactor={0.7}>
-              落地 IP
-            </Text>
-            <Spacer minLength={4} />
-            <Text font={8.5} foregroundStyle={THEME.dim} lineLimit={1}>
-              {fallbackStatus}
-            </Text>
-          </HStack>
-        )}
+        ) : null}
       </VStack>
     )
   }

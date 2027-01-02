@@ -124,8 +124,10 @@ async function test(){
   const sample={...first,entranceIp:ip}
   const minimal=IpCard({data:sample,family:'systemMedium'})
   assert(button(minimal))
-  assert.equal(JSON.stringify(minimal).split(ip).length,2)
-  assert(!JSON.stringify(minimal).includes('代理入口'))
+  assert.equal(JSON.stringify(minimal).split(ip).length,3)
+  assert(JSON.stringify(minimal).includes('代理入口'))
+  assert(!JSON.stringify(minimal).includes('落地 IP'))
+  assert(JSON.stringify(minimal).includes('"font":17'))
   const relay=JSON.stringify(IpCard({data:{...sample,entranceIp:'192.0.2.40'},family:'systemMedium'}))
   assert(relay.includes('代理入口') && relay.includes(ip) && relay.includes('192.0.2.40'))
   assert(JSON.stringify(IpCard({data:sample,sub:{ok:true,name:'quota',totalBytes:10,remainBytes:5,pct:50},family:'systemMedium'})).includes('代理入口'))
