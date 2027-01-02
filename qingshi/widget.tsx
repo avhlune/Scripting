@@ -1,8 +1,8 @@
-import {upcoming,enabled,timing,type Entry} from './events'
+import {upcoming,dots,enabled,timing,type Entry} from './events'
 import {symbol} from './qweather'
 import { holidays } from './holidays'
 import { Widget, ZStack, VStack, HStack, Text, Image, Spacer, gradient } from 'scripting'
-import { H, clock, agenda, cached, refresh, limit, lunar, headline } from './data'
+import { H, clock, cached, refresh, limit, lunar, headline } from './data'
 const names:Record<string,string>={clear:'晴朗',mostlyClear:'大部晴朗',partlyCloudy:'局部多云',mostlyCloudy:'大部多云',cloudy:'多云',rain:'雨',heavyRain:'大雨',sunShowers:'太阳雨',drizzle:'毛毛雨',freezingRain:'冻雨',freezingDrizzle:'冻毛毛雨',snow:'雪',heavySnow:'大雪',flurries:'零星小雪',blowingSnow:'风吹雪',blizzard:'暴风雪',sunFlurries:'太阳雪',sleet:'雨夹雪',wintryMix:'雨雪混合',hail:'冰雹',foggy:'雾',haze:'霾',smoky:'烟雾',breezy:'微风',windy:'大风',strongStorms:'强雷暴',thunderstorms:'雷暴',isolatedThunderstorms:'局部雷暴',scatteredThunderstorms:'零星雷暴',tropicalStorm:'热带风暴',hurricane:'飓风',blowingDust:'扬尘',hot:'炎热',frigid:'严寒'}
 const dim='rgba(255,255,255,0.78)'
 function label(s:string,n=12,color='white',weight:any='medium'){
@@ -23,7 +23,7 @@ function right(rows:Entry[],now:number){
  const colors=['#FFDA88','#FFB2A6','#A2E3FF']
  const items=holidays(now)
  return <VStack spacing={9} frame={{minWidth:0,maxWidth:'infinity'}}>
- {rows.map((e,i)=><HStack key={i} spacing={5} frame={{height:20}}>{stripe(colors[i])}<Text font={11.5} fontWeight="semibold" foregroundStyle="white" lineLimit={1} minScaleFactor={0.83} frame={{maxWidth:'infinity',alignment:'leading'}}>{e.title}</Text><Text font={10.5} foregroundStyle={colors[i] as any} lineLimit={1} frame={{width:61,alignment:'trailing'}} minScaleFactor={0.78}>{timing(e,now)}</Text></HStack>)}
+ {rows.map((e,i)=><HStack key={i} spacing={5} frame={{height:20}}>{e.reminder?<Image systemName="circle" foregroundStyle="#FF8585" font={9}/>:stripe(colors[i])}<Text font={11.5} fontWeight="semibold" foregroundStyle="white" lineLimit={1} minScaleFactor={0.83} frame={{maxWidth:'infinity',alignment:'leading'}}>{e.title}</Text><Text font={10.5} foregroundStyle={colors[i] as any} lineLimit={1} frame={{width:61,alignment:'trailing'}} minScaleFactor={0.78}>{timing(e,now)}</Text></HStack>)}
  {[0,1,2].slice(rows.length).map(i=>{
  const offset=(i-rows.length)*2,c=colors[i]
  return <HStack key={'f'+i} spacing={7} frame={{height:20}}>
@@ -106,7 +106,7 @@ function card(w:any,events:boolean[],now:number,wide:boolean,rows:Entry[]){
 }
 async function main(){
  const wide=Widget.family==='systemMedium'
- const [w,list,items]=await Promise.all([limit(refresh(),6100),wide?Promise.resolve([]):limit(agenda(),2400),wide&&enabled()?limit(upcoming(),2400):Promise.resolve([])])
+ const [w,list,items]=await Promise.all([limit(refresh(),6100),wide?Promise.resolve([]):limit(dots(),2400),wide&&enabled()?limit(upcoming(),2400):Promise.resolve([])])
  const now=Date.now(),rows=(items||[]).filter(e=>e.end>now).slice(0,3),d=new Date(now)
  let next=Math.min(now+900000,+new Date(d.getFullYear(),d.getMonth(),d.getDate()+1))
  for(const e of rows)for(const t of [e.start,e.end])if(t>now)next=Math.min(t,next)

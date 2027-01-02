@@ -1,19 +1,25 @@
 import {Navigation,NavigationStack,NavigationLink,List,Section,Text,Button,HStack,VStack,Image,Spacer,Toggle,SecureField,TextField,Widget,Script,useState,useEffect} from 'scripting'
 import {cached,refresh,clock,headline,lunar} from './data'
 import {config,hostOf,save} from './qweather'
-import {enabled,selected,upcoming,range,type Entry} from './events'
+import {enabled,selected,load,remindersOn,range,type Entry} from './events'
 const sub={light:'#727783',dark:'#ABAEB9'} as any,blue='#2581EC',opt={shared:true}
 function row(icon:string,title:string,hint:string,color=blue){return <HStack spacing={12}><Image systemName={icon} foregroundStyle={color as any} font={18} frame={{width:24}}/><VStack alignment="leading" spacing={3}><Text font={15} fontWeight="medium">{title}</Text><Text font={12} foregroundStyle={sub}>{hint}</Text></VStack><Spacer/></HStack>}
 function Events({changed}:{changed:()=>void}){
  const [on,setOn]=useState(enabled()),[id,setId]=useState(selected()),[items,setItems]=useState<Entry[]>([]),[sources,setSources]=useState<any[]>([]),[state,setState]=useState('正在读取日历…')
+ const [rem,setRem]=useState(remindersOn())
  const [rev,reload]=useState(0)
- useEffect(()=>{let live=true;setItems([]);setState('正在读取日历…');(async()=>{try{const calendars=await Calendar.forEvents();if(!live)return;setSources(calendars);if(id&&!calendars.some(c=>c.identifier===id)){setState('原日历已不可用，请重新选择。');return}const result=await upcoming(Date.now(),id);if(live){setItems(result);setState(result.length?'':'未来七天没有定时日程')}}catch{if(live)setState('无法读取日历，请在系统设置中允许 Scripting 完整访问日历。')}})();return ()=>{live=false}},[id,rev])
+ useEffect(()=>{let live=true;setItems([]);setState('正在读取…');(async()=>{
+ const result=await load(Date.now(),id,rem,60000);if(!live)return
+ setItems(result.rows);setState([result.calendarError?'日历不可用，请检查日历完整访问权限。':'',result.reminderError?'提醒事项不可用，请允许 Scripting 访问提醒事项后刷新。':''].filter(Boolean).join(' '));Widget.reloadAll()
+ try{const calendars=await Calendar.forEvents();if(live)setSources(calendars)}catch{}
+ })();return ()=>{live=false}},[id,rev,rem])
  const now=Date.now(),d=new Date(now),future=items.filter(e=>e.end>now),past=items.filter(e=>e.end<=now)
- const line=(e:Entry,i:number)=><VStack key={i} alignment="leading" spacing={4}><Text font={15} fontWeight="medium">{e.title}</Text><Text font={12} foregroundStyle={e.start<=now&&e.end>now?'#10B981':sub}>{(e.start<=now&&e.end>now?'进行中 · ':'')+range(e,now)}</Text></VStack>
- return <List navigationTitle="七天日程" navigationBarTitleDisplayMode="inline" toolbar={{topBarTrailing:<Button title="刷新" action={()=>reload(x=>x+1)}/>}}>
- <Section header={<Text>{`${d.getMonth()+1}月${d.getDate()}日 周${'日一二三四五六'[d.getDay()]} · ${lunar(d)}`}</Text>}>{state?<Text foregroundStyle={sub}>{state}</Text>:future.length?future.map(line):<Text>未来七天暂无日程</Text>}</Section>
+ const line=(e:Entry,i:number)=><VStack key={i} alignment="leading" spacing={4}><Text font={15} fontWeight="medium">{e.title}</Text><Text font={12} foregroundStyle={!e.reminder&&e.start<=now&&e.end>now?'#10B981':sub}>{(!e.reminder&&e.start<=now&&e.end>now?'进行中 · ':'')+range(e,now)}</Text></VStack>
+ return <List navigationTitle="七天日程与提醒" navigationBarTitleDisplayMode="inline" toolbar={{topBarTrailing:<Button title="刷新" action={()=>reload(x=>x+1)}/>}}>
+ <Section header={<Text>{`${d.getMonth()+1}月${d.getDate()}日 周${'日一二三四五六'[d.getDay()]} · ${lunar(d)}`}</Text>}>{state?<Text foregroundStyle={sub}>{state}</Text>:null}{future.length?future.map(line):state?null:<Text>暂无日程或待办</Text>}</Section>
  {past.length?<Section header={<Text>已结束</Text>}>{past.map(line)}</Section>:null}
- <Section header={<Text>桌面显示</Text>} footer={<Text>中号每行显示一条日程或两个节日。开启后优先显示未来七天的定时日程，最多三条。没有日程时显示六个节日。日程标题会出现在桌面。小号仅显示事件圆点。</Text>}><Toggle title="中号显示日程标题" value={on} onChanged={v=>{Storage.set('sky.show.events',v,opt);setOn(v);changed();Widget.reloadAll()}}/></Section>
+ <Section header={<Text>桌面显示</Text>} footer={<Text>中号按时间显示最多三项，空心圆表示提醒。空行用节日补齐。小号只显示今日圆点。</Text>}><Toggle title="中号显示日程与提醒标题" value={on} onChanged={v=>{Storage.set('sky.show.events',v,opt);setOn(v);changed();Widget.reloadAll()}}/></Section>
+ <Section header={<Text>提醒事项</Text>} footer={<Text>读取所有列表中未来七天到期及今天已到期的未完成提醒。无日期提醒不显示。仅在本机读取。</Text>}><Toggle title="合并系统提醒事项" value={rem} onChanged={v=>{Storage.set('sky.reminders',v,opt);setRem(v);Widget.reloadAll()}}/></Section>
  <Section header={<Text>日历来源</Text>} footer={<Text>仅显示定时事件，不含全天事件。日程仅在本机读取。</Text>}>{[{identifier:'',title:'全部日历'},...sources].map(c=><Button key={'c'+c.identifier} action={()=>{Storage.set('sky.calendar',c.identifier,opt);setId(c.identifier);Widget.reloadAll()}}><HStack><Text>{c.title}</Text><Spacer/>{id===c.identifier?<Image systemName="checkmark" foregroundStyle={blue}/>:null}</HStack></Button>)}</Section>
  </List>
 }
@@ -35,7 +41,7 @@ function Home(){const dismiss=Navigation.useDismiss(),[rev,setRev]=useState(0),[
  const status=busy?'正在更新…':error||(!has?'未配置 · 使用 Apple 天气':w?.status?.length?w.status.join(' · '):ok?'最近一次检测正常':'等待重新检测')
  return <NavigationStack><List navigationTitle="晴时" navigationBarTitleDisplayMode="large" toolbar={{confirmationAction:<Button title="完成" action={()=>{Widget.reloadAll();dismiss()}}/>}}>
  <Section header={<Text>天气概况</Text>}><NavigationLink destination={<Detail/>}>{row('cloud.sun.fill',w?.at?`${w.name}  ${w.v} · ${w.source} ${clock(w.at)}`:'天气与预警详情',w?.at?headline(w,Date.now()).text:'点下方重新获取天气','#ED9C29')}</NavigationLink><HStack><Image systemName="circle.fill" font={8} foregroundStyle={ok?'#10B981':'#F59E0B'}/><Text font={13} foregroundStyle={sub}>{status}</Text><Spacer/><Button title={busy?'更新中':'重新检测'} buttonStyle="bordered" controlSize="mini" action={check}/></HStack></Section>
- <Section header={<Text>配置</Text>}><NavigationLink destination={<Events changed={changed}/>}>{row('calendar','七天日程',enabled()?'中号优先显示日程 · 选择日历':'中号显示节日 · 查看日程','#EB5761')}</NavigationLink><NavigationLink destination={<Provider changed={changed}/>}>{row('cloud.sun.rain.fill','和风天气',has?'已配置 · 修改域名与密钥':'设置 API Host 和密钥')}</NavigationLink></Section>
+ <Section header={<Text>配置</Text>}><NavigationLink destination={<Events changed={changed}/>}>{row('calendar','七天日程与提醒',enabled()?'日历与未完成提醒 · 桌面显示':'中号显示节日 · 查看日程','#EB5761')}</NavigationLink><NavigationLink destination={<Provider changed={changed}/>}>{row('cloud.sun.rain.fill','和风天气',has?'已配置 · 修改域名与密钥':'设置 API Host 和密钥')}</NavigationLink></Section>
  <Section header={<Text>小组件预览</Text>} footer={<Text>桌面添加 Scripting 小组件并选择「晴时」。无需填写参数。</Text>}><Button action={()=>Widget.preview({family:'systemMedium'})}>{row('rectangle','预览中号',enabled()?'天气、日程与预警':'天气、节日与预警')}</Button><Button action={()=>Widget.preview({family:'systemSmall'})}>{row('square','预览小号','天气、农历与事件圆点')}</Button></Section>
  </List></NavigationStack>}
 async function start(){try{await Navigation.present(<Home/>)}finally{Script.exit()}}
