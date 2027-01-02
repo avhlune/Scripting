@@ -44,7 +44,7 @@ import {
   saveProxySettings,
 } from "./proxy"
 
-const APP_VERSION = "1.3.0-beta.19"
+const APP_VERSION = "1.3.0-beta.20"
 const C_TITLE = { light: "#111827", dark: "#F9FAFB" } as any
 const C_SUB = { light: "#6B7280", dark: "#9CA3AF" } as any
 const gAlert = (m: string) => Dialog.alert(m)
@@ -243,8 +243,18 @@ function IpConfigView() {
 
 // ─────────────────────── 机场订阅 ───────────────────────
 function subSummary(d: SubCardData | null) {
-  if (!d?.ok) return d?.vps ? 'VPS 未读到限额或用量，请检查公开面板和节点 UUID。' : '未读到订阅流量，请检查链接与订阅响应头。'
+  if (!d?.ok) return d?.vps ? (d.issue||'VPS 暂无采样，请检查登录和设备选择') : '未读到订阅流量，请检查链接与订阅响应头。'
   const gib=(n:number)=>(n/1024**3).toFixed(2)
+  if(d.vps && d.devices?.length){
+    const list=d.devices, count=list.filter(x=>x.limit>0).length
+    const lines=[`${d.name} · ${list.length} 台${d.stale?' · 缓存或旧采样':''}`,`全部已用 ${gib(d.usedBytes)} GiB`]
+    if(d.issue) lines.push(d.issue)
+    if(count)lines.push(`有额度 ${count}/${list.length} 台 · 剩 ${gib(d.remainBytes)} / ${gib(d.totalBytes)} GiB`)
+    if(count<list.length)lines.push('未设额度的设备只计已用量')
+    for(const x of list) lines.push(`${x.name} · 已用 ${gib(x.used)} GiB${x.limit?' / '+gib(x.limit)+' GiB':' · 未设额度'}${x.days?' · '+x.days+'天重置':''}`)
+    lines.push('最早采样 '+new Date(d.updatedAt).toLocaleString())
+    return lines.join('\n')
+  }
   return `${d.name}${d.stale?' · 缓存或旧采样':''}\n剩余 ${gib(d.remainBytes)} / ${gib(d.totalBytes)} GiB\n已用 ${gib(d.usedBytes)} GiB · ${d.pct.toFixed(1)}%${d.mixedReset?'（各设备重置日不同）':''}\n${d.vps?'':(d.nextResetText?`下次重置 ${d.nextResetText} · `:'')+(d.resetLabel||'重置未知')+(d.expireText?`\n套餐到期 ${d.expireText}`:'')+'\n'}${new Date(d.updatedAt).toLocaleString()}`
 }
 function SourceFields({row,s,set}:{row:number,s:SubSettings,set:(s:SubSettings)=>void}){
@@ -308,9 +318,13 @@ function SubConfigView(){
       const singleBad=s.vpsMode==='single'&&!s.uuid.trim(),multiBad=s.vpsMode==='multiple'&&!s.uuids.length
       if(!/^https:\/\/[^\s?#@]+$/i.test(s.panel.trim())||singleBad||multiBad){await gAlert('请检查面板地址，并登录后在设备列表中选择设备');return}
     }
+    let stage='第 1 行保存失败，请检查钥匙串'
     busy(true)
     try{
-      saveSubSettings({...a,url:a.url.trim(),name:a.name.trim()},1);saveSubSettings({...b,url:b.url.trim(),name:b.name.trim()},2)
+      saveSubSettings({...a,url:a.url.trim(),name:a.name.trim()},1)
+      stage='第 2 行保存失败，请检查钥匙串'
+      saveSubSettings({...b,url:b.url.trim(),name:b.name.trim()},2)
+      stage='配置已写入，读取流量失败，请重新查询'
       setTrafficBarEnabled(showBar)
       if(!showBar){dismiss();Widget.reloadAll();return}
       const pair=await refreshSubData()
@@ -318,7 +332,7 @@ function SubConfigView(){
       const rows=[pair.primary,pair.secondary].filter(Boolean)
       if(rows.length)await gAlert(rows.map(subSummary).join('\n\n'))
       dismiss()
-    }catch{await gAlert('未能保存或读取，请检查流量来源。')}finally{busy(false)}
+    }catch(e:any){await gAlert(/^第 [12] 行(钥匙串写入失败|配置读回不一致)/.test(e?.message)?e.message:stage)}finally{busy(false)}
   }
   return <NavigationStack><List navigationTitle="流量来源" navigationBarTitleDisplayMode="inline" toolbar={{confirmationAction:<Button title={saving?'查询中…':'保存'} action={save}/>}}>
     <Section header={<Text>底部流量显示</Text>} footer={<Text>关闭后完全隐藏底部流量行并暂停请求，原机场和 VPS 配置会保留。</Text>}><Toggle title="显示底部流量" value={showBar} onChanged={setShowBar}/></Section>

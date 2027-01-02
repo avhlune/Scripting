@@ -154,7 +154,7 @@ function shortSubName(name: string): string {
 }
 
 function subRemainText(sub: SubCardData): string {
-  return sub.totalBytes > 0 ? `剩 ${fmtGB(sub.remainBytes)}G` : "待更新"
+  return sub.totalBytes > 0 ? `剩 ${fmtGB(sub.remainBytes)}G` : sub.vps && sub.ok ? `用 ${fmtGB(sub.usedBytes)}G` : "待更新"
 }
 
 function subRightText(sub: SubCardData): string {
@@ -163,6 +163,7 @@ function subRightText(sub: SubCardData): string {
     return sub.stale ? `缓存·${sub.resetLabel}` : sub.resetLabel
   }
   if (sub.stale) return "缓存"
+  if(sub.devices?.some(d=>!d.limit))return sub.totalBytes?`额度${sub.devices.filter(d=>d.limit).length}/${sub.devices.length}`:'未设额度'
   return sub.daysToReset > 0
     ? (sub.mixedReset ? `${sub.daysToReset}天首重` : `${sub.daysToReset}天重置`)
     : sub.expireText
@@ -204,7 +205,7 @@ function SubCompactRow({ sub }: { sub: SubCardData }) {
       >
         {subRemainText(sub)}
       </Text>
-      <ProgressBar value={sub.ok ? Math.max(0, 100 - sub.pct) : 0} color={color} height={3} />
+      <ProgressBar value={sub.ok && sub.totalBytes>0 ? Math.max(0, 100 - sub.pct) : 0} color={color} height={3} />
       <Text
         font={8.5}
         fontWeight="bold"
@@ -214,7 +215,7 @@ function SubCompactRow({ sub }: { sub: SubCardData }) {
         minScaleFactor={0.8}
         frame={{ width: 24, alignment: "trailing" }}
       >
-        {sub.ok ? `${Math.round(Math.max(0, 100 - sub.pct))}%` : "—"}
+        {sub.ok && sub.totalBytes>0 ? `${Math.round(Math.max(0, 100 - sub.pct))}%` : "—"}
       </Text>
       {right ? (
         <Text
@@ -376,15 +377,11 @@ export function IpCard({
     const subRemain = sub ? subRemainText(sub) : ''
     const subRight = sub ? subRightText(sub) : ''
 
-    return (
-      <VStack
-        alignment="leading"
-        spacing={0}
-        padding={{ top: 10, bottom: 9, leading: 14, trailing: 14 }}
-        widgetBackground={THEME.bg}
-      >
-        {/* 顶栏：策略名 + 刷新 */}
-        <HStack spacing={6} alignment="center" frame={{ height: 20 }}>
+    const compact = !hasSubBar && widgetFamily === 'systemMedium'
+    const sameIp = data.ok && !!entranceRaw && /^[0-9a-f:.]+$/i.test(data.ip) && /[.:]/.test(data.ip)
+      && entranceRaw.trim().toLowerCase() === data.ip.trim().toLowerCase()
+    const header = (
+      <HStack spacing={6} alignment="center" frame={{ height: 20 }}>
           <Image
             systemName={data.policyName ? "shield.lefthalf.filled" : "globe"}
             font={{ name: "system", size: 12 }}
@@ -403,15 +400,25 @@ export function IpCard({
           <PanelBadge panel={old ? { ...data.panel, stale:true } : data.change && data.panel ? { ...data.panel, alert:data.change, level:'warn', title:data.panel.title } : data.panel} small={false} fallback={badge} />
           <RefreshButton serviceId="ip" />
         </HStack>
-
-        <Spacer minLength={dualSub ? 3 : 5} />
-
-        {/* 主体双栏（左右严格 4 行等字号等高度对称） */}
-        <HStack spacing={12} alignment="center" frame={{ maxWidth: "infinity" }}>
+    )
+    const merged = compact && sameIp
+    const content = merged ? (
+      <VStack alignment="leading" spacing={5} frame={{ maxWidth:'infinity', alignment:'leading' }}>
+        <Text font={data.ip.includes(':') ? 21 : 31} fontWeight="bold" foregroundStyle={THEME.text} monospacedDigit lineLimit={1} minScaleFactor={0.45}>
+          {fmtIp(data.ip)}
+        </Text>
+        <HStack spacing={7} alignment="center">
+          <Text font={12.5} fontWeight="semibold" foregroundStyle={THEME.text} lineLimit={1} minScaleFactor={0.65}>{[flag,place].filter(Boolean).join('  ') || '地区未知'}</Text>
+          {lineType !== '--' ? <TagText text={lineType} fg={lineColor} font={10.5}/> : null}
+          {originTag !== '--' ? <TagText text={originTag} fg={originColor} font={10.5}/> : null}
+        </HStack>
+      </VStack>
+    ) : (
+      <HStack spacing={12} alignment="center" frame={{ maxWidth: "infinity" }}>
           {/* 左栏：代理入口（标题 + 入口 IP + 国旗归属地 + 运营商 ASN），与右栏 4 行对称 */}
           <VStack
             alignment="leading"
-            spacing={3}
+            spacing={compact ? 5 : 3}
             frame={{ maxWidth: "infinity", alignment: "leading" }}
           >
             <HStack spacing={4} alignment="center" frame={{ maxWidth: "infinity", height: 15 }}>
@@ -487,7 +494,7 @@ export function IpCard({
           {/* 右栏：代理落地（直连时为当前出口） + 胶囊标签 + IP + 地区 + 运营商(ASN) */}
           <VStack
             alignment="leading"
-            spacing={3}
+            spacing={compact ? 5 : 3}
             frame={{ maxWidth: "infinity", alignment: "leading" }}
           >
             <HStack spacing={6} alignment="center" frame={{ maxWidth: "infinity", height: 15 }}>
@@ -534,7 +541,32 @@ export function IpCard({
             </Text>
           </VStack>
         </HStack>
-
+    )
+    if(compact)return (
+      <VStack alignment="leading" spacing={0} padding={{top:12,bottom:12,leading:15,trailing:15}} widgetBackground="rgba(12,19,37,0.46)">
+        {header}
+        <Spacer minLength={4}/>
+        {content}
+        <Spacer minLength={4}/>
+        <HStack spacing={5} alignment="center" frame={{maxWidth:'infinity'}}>
+          {merged ? <Text font={10.5} foregroundStyle={THEME.muted} lineLimit={1} minScaleFactor={0.6}>{orgAsn || formatOrgAsn(data.entranceIsp,data.entranceAsn)}</Text> : null}
+          <Spacer minLength={3}/>
+          <Image systemName="clock" font={9} foregroundStyle={THEME.dim}/>
+          <Text font={9.5} foregroundStyle={old ? THEME.orange : THEME.muted} monospacedDigit lineLimit={1}>{refreshTime}</Text>
+        </HStack>
+      </VStack>
+    )
+    return (
+      <VStack
+        alignment="leading"
+        spacing={0}
+        padding={{ top: 10, bottom: 9, leading: 14, trailing: 14 }}
+        widgetBackground={THEME.bg}
+      >
+        {/* 顶栏：策略名 + 刷新 */}
+        {header}
+        <Spacer minLength={dualSub ? 3 : 5} />
+        {content}
         <Spacer minLength={dualSub ? 1 : 4} />
 
         {/* 分隔带：中间竖线与机场订阅正中展示更新时间 */}
@@ -608,7 +640,7 @@ export function IpCard({
             >
               {subRemain}
             </Text>
-            <ProgressBar value={sub.ok ? Math.max(0, 100 - subPct) : 0} color={subColor} height={4} />
+            <ProgressBar value={sub.ok && sub.totalBytes>0 ? Math.max(0, 100 - subPct) : 0} color={subColor} height={4} />
             <Text
               font={9}
               fontWeight="bold"
@@ -616,7 +648,7 @@ export function IpCard({
               monospacedDigit
               lineLimit={1}
             >
-              {sub.ok ? `${Math.round(Math.max(0, 100 - subPct))}%` : "—"}
+              {sub.ok && sub.totalBytes>0 ? `${Math.round(Math.max(0, 100 - subPct))}%` : "—"}
             </Text>
             {subRight ? (
               <Text

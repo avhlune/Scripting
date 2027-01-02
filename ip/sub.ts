@@ -71,6 +71,8 @@ const SUB_FETCH_TIMEOUT_MS = 6000 // 单条订阅请求超时
 
 
 function legacyBundled(x:any){
+  // Pre-login defaults never carried a device selection mode.
+  if(['single','multiple','all'].includes(x?.vpsMode))return false
   if(!x||typeof x.panel!=='string'||typeof x.uuid!=='string')return false
   const hash=(v:string)=>{let h=2166136261;for(const c of v){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
   return hash(x.panel)===3352065550 && hash(x.uuid)===3373505672
@@ -97,9 +99,9 @@ export function saveSubSettings(s: SubSettings, slot: SubSlot = 1) {
     Keychain.set(k.url, s.url || "", { accessibility: "first_unlock_this_device" })
     Keychain.set(k.url+'_user',s.username||'',{accessibility:'first_unlock_this_device'})
     Keychain.set(k.url+'_pass',s.password||'',{accessibility:'first_unlock_this_device'})
-    const verified=getSubSettings(slot)
-    if(verified.airportDaily!==(s.airportDaily!==false)||verified.vpsDaily!==(s.vpsDaily===true)||verified.mode!==s.mode||verified.fixedDay!==(s.fixedDay||'1')||verified.vps!==s.vps||verified.url!==s.url||verified.uuid!==s.uuid||verified.username!==s.username||verified.password!==s.password||verified.panel!==s.panel||verified.name!==s.name||verified.vpsName!==s.vpsName)throw Error('配置保存失败')
-  } catch {throw Error('钥匙串未保存')}
+  } catch {throw Error(`第 ${slot} 行钥匙串写入失败`)}
+  const verified=getSubSettings(slot)
+    if(verified.airportDaily!==(s.airportDaily!==false)||verified.vpsDaily!==(s.vpsDaily===true)||verified.mode!==s.mode||verified.fixedDay!==(s.fixedDay||'1')||verified.vpsMode!==s.vpsMode||verified.uuids.join(',')!==s.uuids.join(',')||verified.vps!==s.vps||verified.url!==s.url||verified.uuid!==s.uuid||verified.username!==s.username||verified.password!==s.password||verified.panel!==s.panel||verified.name!==s.name||verified.vpsName!==s.vpsName)throw Error(`第 ${slot} 行配置读回不一致，请重新选择来源并保存`)
 }
 
 export function isSubSlotConfigured(slot: SubSlot): boolean {
@@ -176,6 +178,7 @@ export function getSubSlotData(slot: SubSlot = 1): SubCardData {
   const cached={...DEFAULT_SUB,...best}
   const label=(s.vps?s.vpsName:s.name).trim()
   if(label)cached.name=label
+  if(s.vps && s.vpsMode==='all' && best.ok && !best.devices)return {...DEFAULT_SUB,vps:true,name:label||'VPS',issue:'请刷新整面板'}
   if(s.vps)return {...cached,stale:!!best.stale||Date.now()-Date.parse(best.updatedAt)>(s.vpsDaily?DAY_MS:45*60000)}
   return withReset(cached,s)
 }
@@ -334,9 +337,12 @@ export async function refreshSubSlot(slot: SubSlot = 1): Promise<SubCardData> {
   const s = getSubSettings(slot)
   const prev = getSubSlotData(slot)
 
-  const fail=()=>{const d={...prev,stale:true,rev:s.rev};saveSubSlotData(slot,d);return d}
+  const fail=(issue?:string)=>{const d={...prev,issue,stale:true,rev:s.rev};saveSubSlotData(slot,d);return d}
   if(s.vps){
-    try {const d={...await loadVps(s),rev:s.rev};saveSubSlotData(slot,d);return d} catch {return fail()}
+    try {const d={...await loadVps(s),rev:s.rev};saveSubSlotData(slot,d);return d} catch (e) {
+      const msg=String((e as Error)?.message)
+      return fail(['面板无设备','缺少采样','所选节点不在此面板中','限额或用量缺失','未知计费方式','面板鉴权读取失败','接口不兼容','登录失败，若开启 2FA 请填写当前验证码'].includes(msg)?msg:'查询失败，请检查网络或重新登录')
+    }
   }
   if (!s.url.trim()) {
     const d: SubCardData = { ...DEFAULT_SUB, name: s.name || "机场订阅", updatedAt: new Date().toISOString() }
@@ -413,7 +419,7 @@ function refreshSlotWithBudget(slot: SubSlot, ms: number): Promise<SubCardData> 
 // Per-row request date. Never place the URL or credentials in the marker.
 function dailyOnly(s:SubSettings){return s.vps?s.vpsDaily:s.airportDaily}
 function stampKey(slot:SubSlot){return `ipw_row_fetch_v2_${slot}`}
-function stamp(s:SubSettings){return [todayKey(),s.vps?'v':'a',s.rev||''].join('|')}
+function stamp(s:SubSettings){return [todayKey(),s.vps?'v2':'a',s.rev||''].join('|')}
 function fetchedToday(slot:SubSlot,s:SubSettings,d:SubCardData){
   try {
     const saved=Storage.get<string>(stampKey(slot),{shared:true})
@@ -457,15 +463,15 @@ export function vpsUsage(s:SubSettings,nodes:any[],samples:any[],now=Date.now())
     .sort((a,b)=>Date.parse(b.updated_at)-Date.parse(a.updated_at))[0]
   const ts=Date.parse(record?.updated_at)
   if(!record || ts>now+120000) throw Error('缺少采样')
-  const total=Number(node.effective_traffic_limit??node.traffic_limit)
+  const total=Number(node.effective_traffic_limit??node.traffic_limit??0)
   const mode=String(node.effective_traffic_type||node.traffic_limit_type||'')
   const up=record.network?.totalUp,down=record.network?.totalDown
-  if(!(total>0&&Number.isFinite(total))||![up,down].every(x=>Number.isFinite(x)&&x>=0))throw Error('限额或用量缺失')
+  if(!(total>=0&&Number.isFinite(total))||![up,down].every(x=>Number.isFinite(x)&&x>=0))throw Error('限额或用量缺失')
   const used=mode==='sum'?up+down:mode==='up'?up:mode==='down'?down:mode==='max'?Math.max(up,down):NaN
   if(!Number.isFinite(used))throw Error('未知计费方式')
   const days=resetDays(node,now),remain=Math.max(0,total-used)
   return {...DEFAULT_SUB,vps:true,ok:true,name:s.vpsName.trim()||node.name||'VPS',usedBytes:used,totalBytes:total,remainBytes:remain,
-    pct:Math.min(100,100*used/total),daysToReset:days,dailyBytes:days?remain/days:0,resetDay:Number(node.traffic_reset_day)||0,
+    pct:total?Math.min(100,100*used/total):0,daysToReset:days,dailyBytes:days?remain/days:0,resetDay:Number(node.traffic_reset_day)||0,
     updatedAt:new Date(ts).toISOString(),stale:now-ts>600000}
 }
 function validPanelBase(panel:string){const base=panel.trim().replace(/\/+$/,'');if(!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[a-z0-9_.-]+)*$/i.test(base))throw Error('填写有效的 HTTPS 面板地址');return base}
@@ -543,7 +549,7 @@ export function clearVpsCredentials(slot:SubSlot){
 
 function selectedNodeIds(s:SubSettings,nodes:any[]):string[]{
   const ids=nodes.map(n=>String(n.uuid||'').trim().toLowerCase()).filter(Boolean)
-  if(s.vpsMode==='all')return ids
+  if(s.vpsMode==='all')return [...new Set(ids)]
   const list=s.vpsMode==='multiple'?s.uuids:[s.uuid]
   const clean=[...new Set(list.map(x=>x.trim().toLowerCase()).filter(Boolean))]
   if(!clean.length)throw Error(s.vpsMode==='multiple'?'请选择至少一台设备':'请填写节点 UUID')
@@ -552,14 +558,16 @@ function selectedNodeIds(s:SubSettings,nodes:any[]):string[]{
 }
 export function vpsMultiUsage(s:SubSettings,nodes:any[],samplesById:Record<string,any[]>,now=Date.now()):SubCardData{
   const ids=selectedNodeIds(s,nodes)
+  if(!ids.length)throw Error('面板无设备')
   const rows=ids.map(id=>vpsUsage({...s,uuid:id,vpsName:''},nodes,samplesById[id]||[],now))
-  const totalBytes=rows.reduce((a,r)=>a+r.totalBytes,0),usedBytes=rows.reduce((a,r)=>a+r.usedBytes,0),remainBytes=Math.max(0,totalBytes-usedBytes)
+  const totalBytes=rows.reduce((a,r)=>a+r.totalBytes,0),usedBytes=rows.reduce((a,r)=>a+r.usedBytes,0),remainBytes=rows.reduce((a,r)=>a+r.remainBytes,0)
+  const devices=rows.map(r=>({name:r.name,used:r.usedBytes,limit:r.totalBytes,days:r.daysToReset}))
   const pos=rows.map(r=>r.daysToReset).filter(d=>d>0),days=pos.length?Math.min(...pos):0
   const schedules=new Set(rows.map(r=>`${r.resetDay}|${(nodes.find(n=>n.uuid.toLowerCase()===ids[rows.indexOf(r)])||{}).traffic_reset_timezone||''}|${(nodes.find(n=>n.uuid.toLowerCase()===ids[rows.indexOf(r)])||{}).traffic_reset_time||''}`))
   const mixedReset=schedules.size>1,updatedAt=rows.map(r=>r.updatedAt).sort()[0]
   const single=ids.length===1&&s.vpsMode==='single'
   const name=s.vpsName.trim()||(single?nodes.find(n=>n.uuid.toLowerCase()===ids[0])?.name:ids.length+'台汇总')||'VPS汇总'
-  return {...DEFAULT_SUB,vps:true,ok:true,name:String(name),usedBytes,totalBytes,remainBytes,pct:totalBytes?Math.min(100,100*usedBytes/totalBytes):0,
+  return {...DEFAULT_SUB,vps:true,ok:true,name:String(name),usedBytes,totalBytes,remainBytes,devices,pct:totalBytes?100*(totalBytes-remainBytes)/totalBytes:0,
     daysToReset:days,mixedReset,resetDay:rows[0]?.resetDay||0,dailyBytes:days?remainBytes/days:0,updatedAt,stale:rows.some(r=>r.stale)}
 }
 async function loadVps(s:SubSettings){

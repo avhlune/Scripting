@@ -6,6 +6,8 @@ export interface SubCardData {
   stale?: boolean
   pace?:'normal'|'fast'|'critical'
   mixedReset?:boolean
+  devices?:{name:string;used:number;limit:number;days:number}[]
+  issue?:string
   rev?: string
   ok: boolean
   name: string

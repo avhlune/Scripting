@@ -81,6 +81,20 @@ for (const ext of ['.ts','.tsx']) require.extensions[ext]=(mod,f)=>{
 }
 global.h = (type,props,...children)=>typeof type==='function' ? type({...props,children}) : {props,children}
 const proxy=require(file('proxy')), card=require(file('ipcard')), sub=require(file('sub'))
+{
+  const a={...sub.getSubSettings(1),vps:true,vpsMode:'all',panel:'https://example.org',uuid:'one'}
+  const nodes=['one','two'].map((uuid,i)=>({uuid,name:uuid,traffic_limit:i?0:800,traffic_limit_type:'sum'}))
+  const samples=Object.fromEntries(nodes.map(({uuid})=>[uuid,[{uuid,updated_at:new Date(now).toISOString(),network:{totalUp:2,totalDown:3}}]]))
+  const all=sub.vpsMultiUsage(a,nodes,samples,now)
+  assert.deepEqual([all.usedBytes,all.totalBytes,all.remainBytes,all.devices.length],[10,800,795,2])
+  assert.throws(()=>sub.vpsMultiUsage(a,nodes,{one:samples.one},now))
+  sub.saveSubSettings(a,1)
+  sub.saveSubSettings({...a,vpsMode:'single'},1)
+  assert.equal(sub.getSubSettings(1).vpsMode,'single')
+  assert.equal(sub.vpsMultiUsage(sub.getSubSettings(1),nodes,samples,now).usedBytes,5)
+  vault.clear()
+}
+
 const {IpCard}=require(file('cards'))
 proxy.saveProxySettings({client:'surge',endpoint:'http://localhost:6171',secret:'mock'})
 function button(v) {
@@ -107,6 +121,14 @@ async function test(){
   await click()
   const first=card.getIpData()
   assert(first.ok && first.ip===ip, 'button did not save new IP data')
+  const sample={...first,entranceIp:ip}
+  const minimal=IpCard({data:sample,family:'systemMedium'})
+  assert(button(minimal))
+  assert.equal(JSON.stringify(minimal).split(ip).length,2)
+  assert(!JSON.stringify(minimal).includes('代理入口'))
+  const relay=JSON.stringify(IpCard({data:{...sample,entranceIp:'192.0.2.40'},family:'systemMedium'}))
+  assert(relay.includes('代理入口') && relay.includes(ip) && relay.includes('192.0.2.40'))
+  assert(JSON.stringify(IpCard({data:sample,sub:{ok:true,name:'quota',totalBytes:10,remainBytes:5,pct:50},family:'systemMedium'})).includes('代理入口'))
   assert.equal(first.usageDay,proxy.usageDay(now))
   assert.equal(first.updatedAt,new Date().toISOString())
   assert.equal(reads,1)
